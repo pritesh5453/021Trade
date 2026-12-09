@@ -120,7 +120,7 @@ class _PortfolioSummary extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final totals = ref.watch(portfolioTotalsProvider);
     final profit = totals.value - totals.invested;
-    final color = DeskColors.forChange(profit);
+    final color = context.deskColors.forChange(profit);
     return DeskCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -184,7 +184,7 @@ class _SummaryAmount extends StatelessWidget {
     children: [
       Text(
         label,
-        style: const TextStyle(color: DeskColors.muted, fontSize: 12),
+        style: TextStyle(color: context.deskColors.muted, fontSize: 12),
       ),
       const SizedBox(height: 4),
       NumberText(formatPaise(paise), alignment: Alignment.centerLeft),
@@ -254,11 +254,12 @@ class _HoldingRow extends ConsumerWidget {
     final holding = ref.watch(holdingValueProvider(stock));
     if (holding == null) return const SizedBox.shrink();
     final position = holding.position;
-    final color = DeskColors.forChange(holding.profit);
+    final colors = context.deskColors;
+    final color = colors.forChange(holding.profit);
     return Column(
       children: [
         Material(
-          color: DeskColors.surface,
+          color: colors.surface,
           child: InkWell(
             onTap: () => openTradeTicket(context, stock),
             child: Padding(
@@ -288,8 +289,8 @@ class _HoldingRow extends ConsumerWidget {
                               ),
                               Text(
                                 '${position.quantity} shares',
-                                style: const TextStyle(
-                                  color: DeskColors.muted,
+                                style: TextStyle(
+                                  color: colors.muted,
                                   fontSize: 11,
                                 ),
                               ),
@@ -309,7 +310,7 @@ class _HoldingRow extends ConsumerWidget {
                         NumberText(
                           formatPaise(position.averagePrice),
                           size: 11,
-                          color: DeskColors.muted,
+                          color: colors.muted,
                         ),
                       ],
                     ),

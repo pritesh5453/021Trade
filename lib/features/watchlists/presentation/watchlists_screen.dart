@@ -74,7 +74,10 @@ class _WatchlistsScreenState extends ConsumerState<WatchlistsScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: DeskColors.loss),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.deskColors.loss,
+              foregroundColor: context.deskColors.onLoss,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Delete'),
           ),
@@ -152,7 +155,7 @@ class _WatchlistsScreenState extends ConsumerState<WatchlistsScreen> {
                         child: Text(
                           '${selected.stocks.length} '
                           '${selected.stocks.length == 1 ? 'stock' : 'stocks'}',
-                          style: const TextStyle(color: DeskColors.muted),
+                          style: TextStyle(color: context.deskColors.muted),
                         ),
                       ),
                       if (_removing)
@@ -237,9 +240,9 @@ class _WatchlistsScreenState extends ConsumerState<WatchlistsScreen> {
                                     stock,
                                   ),
                                 ),
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.remove_circle_outline,
-                                  color: DeskColors.loss,
+                                  color: context.deskColors.loss,
                                   size: 19,
                                 ),
                               )
@@ -247,11 +250,11 @@ class _WatchlistsScreenState extends ConsumerState<WatchlistsScreen> {
                                 index: index,
                                 child: Tooltip(
                                   message: 'Drag to reorder ${stock.symbol}',
-                                  child: const MouseRegion(
+                                  child: MouseRegion(
                                     cursor: SystemMouseCursors.grab,
                                     child: Icon(
                                       Icons.drag_indicator_rounded,
-                                      color: DeskColors.muted,
+                                      color: context.deskColors.muted,
                                       size: 20,
                                     ),
                                   ),

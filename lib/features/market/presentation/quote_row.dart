@@ -19,17 +19,8 @@ class QuoteColumns extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Row(
         children: [
-          Expanded(flex: 15, child: Text('STOCK', style: style)),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: 8,
-            child: Text('LTP (₹)', style: style, textAlign: TextAlign.right),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: 8,
-            child: Text('CHANGE', style: style, textAlign: TextAlign.right),
-          ),
+          Expanded(child: Text('STOCK', style: style)),
+          Text('MARKET PRICE (₹)', style: style),
           SizedBox(width: trailingWidth),
         ],
       ),
@@ -51,19 +42,19 @@ class QuoteRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: DeskColors.surface,
+    color: context.deskColors.surface,
     child: InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
             Expanded(
-              flex: 15,
+              flex: 6,
               child: Row(
                 children: [
-                  StockMark(stock),
-                  const SizedBox(width: 9),
+                  StockMark(stock, size: 37),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -80,9 +71,9 @@ class QuoteRow extends StatelessWidget {
                           stock.company,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: DeskColors.muted,
-                            fontSize: 11,
+                          style: TextStyle(
+                            color: context.deskColors.muted,
+                            fontSize: 12,
                           ),
                         ),
                       ],
@@ -93,14 +84,19 @@ class QuoteRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Expanded(
-              flex: 8,
-              child: Consumer(
-                builder: (context, ref, _) =>
-                    _PriceFlash(quote: ref.watch(quoteProvider(stock))),
+              flex: 5,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 2,
+                children: [
+                  Consumer(
+                    builder: (context, ref, _) =>
+                        _PriceFlash(quote: ref.watch(quoteProvider(stock))),
+                  ),
+                  _DayChange(stock: stock),
+                ],
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(flex: 8, child: _DayChange(stock: stock)),
             ?trailing,
           ],
         ),
@@ -119,22 +115,12 @@ class _DayChange extends ConsumerWidget {
     final change = ref.watch(
       quoteProvider(stock).select((quote) => quote.change),
     );
-    final color = DeskColors.forChange(change);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        NumberText(
-          formatPercent(change, stock.previousClose),
-          size: 13,
-          color: color,
-        ),
-        NumberText(
-          formatPaise(change, signed: true),
-          size: 11,
-          weight: FontWeight.w500,
-          color: color,
-        ),
-      ],
+    return NumberText(
+      '${formatPaise(change, signed: true)} '
+      '(${formatPercent(change, stock.previousClose)})',
+      size: 11,
+      weight: FontWeight.w500,
+      color: context.deskColors.forChange(change),
     );
   }
 }
@@ -175,12 +161,14 @@ class _PriceFlashState extends State<_PriceFlash>
   Widget build(BuildContext context) {
     final quote = widget.quote;
     final value = formatPaise(quote.price, currency: false);
-    final movement = quote.movedUp ? DeskColors.gain : DeskColors.loss;
+    final colors = context.deskColors;
+    final movement = quote.movedUp ? colors.gain : colors.loss;
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) => NumberText(
         value,
-        color: Color.lerp(movement, DeskColors.text, _controller.value)!,
+        color: Color.lerp(movement, colors.text, _controller.value)!,
+        size: 16,
       ),
     );
   }

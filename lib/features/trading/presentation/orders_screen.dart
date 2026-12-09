@@ -94,7 +94,7 @@ class _OrderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: DeskColors.surface,
+    color: context.deskColors.surface,
     child: ListTile(
       onTap: () => Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => OrderReceipt(order: order)),
@@ -104,12 +104,14 @@ class _OrderRow extends StatelessWidget {
       subtitle: Text(
         '${order.side.label} · ${order.quantity} shares\n'
         '${orderTime(context, order.filledAt)}',
-        style: const TextStyle(color: DeskColors.muted, fontSize: 12),
+        style: TextStyle(color: context.deskColors.muted, fontSize: 12),
       ),
       isThreeLine: true,
       trailing: NumberText(
         formatPaise(order.value),
-        color: order.side == OrderSide.buy ? DeskColors.gain : DeskColors.loss,
+        color: order.side == OrderSide.buy
+            ? context.deskColors.gain
+            : context.deskColors.loss,
       ),
     ),
   );

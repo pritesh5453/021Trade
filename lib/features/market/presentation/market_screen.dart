@@ -4,71 +4,185 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme.dart';
 import '../../../core/desk_widgets.dart';
 import '../../trading/presentation/trade_ticket.dart';
+import '../application/market_overview.dart';
 import '../application/market_providers.dart';
 import '../domain/stock.dart';
+import 'market_snapshot.dart';
 import 'quote_row.dart';
 
-class MarketScreen extends ConsumerWidget {
+enum _MarketFilter {
+  all('All stocks'),
+  gainers('Gainers'),
+  losers('Losers');
+
+  const _MarketFilter(this.label);
+
+  final String label;
+}
+
+class MarketScreen extends ConsumerStatefulWidget {
   const MarketScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => CustomScrollView(
-    key: const PageStorageKey('market'),
-    slivers: [
-      SliverPadding(
-        padding: pageGutter,
-        sliver: SliverToBoxAdapter(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              PageHeading(
-                'Market',
-                '10 NSE equities · INR',
-                action: IconButton.outlined(
-                  tooltip: 'Feed settings',
-                  onPressed: () => _showFeedSettings(context, ref),
-                  icon: const Icon(Icons.tune_rounded),
-                ),
-              ),
-              const _MarketBreadth(),
-              const SizedBox(height: 22),
-              Row(
+  ConsumerState<MarketScreen> createState() => _MarketScreenState();
+}
+
+class _MarketScreenState extends ConsumerState<MarketScreen> {
+  final _search = TextEditingController();
+  var _filter = _MarketFilter.all;
+  var _searchOpen = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _searchOpen = !_searchOpen;
+      if (!_searchOpen) _search.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.deskColors;
+    final visibleStocks = _filter == _MarketFilter.all
+        ? Stock.values
+        : ref.watch(
+            stocksByDirectionProvider(_filter == _MarketFilter.gainers),
+          );
+    final query = _search.text.trim().toLowerCase();
+    final stocks = query.isEmpty
+        ? visibleStocks
+        : visibleStocks
+              .where(
+                (stock) =>
+                    stock.symbol.toLowerCase().contains(query) ||
+                    stock.company.toLowerCase().contains(query),
+              )
+              .toList();
+
+    return CustomScrollView(
+      key: const PageStorageKey('market'),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverPadding(
+          padding: pageGutter,
+          sliver: SliverToBoxAdapter(
+            child: PageHeading(
+              'Market',
+              'NSE equities · INR',
+              action: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
                 children: [
-                  Expanded(
-                    child: Text(
-                      'Live quotes',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
                   const _FeedRate(),
+                  IconButton.outlined(
+                    tooltip: 'Feed settings',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _showFeedSettings,
+                    icon: const Icon(Icons.tune_rounded, size: 19),
+                  ),
                 ],
               ),
-              const SizedBox(height: 8),
-              const QuoteColumns(),
-            ],
+            ),
           ),
         ),
-      ),
-      SliverPadding(
-        padding: pageGutter.add(const EdgeInsets.only(bottom: 16)),
-        sliver: SliverList.separated(
-          itemCount: Stock.values.length,
-          separatorBuilder: (context, index) => const Divider(),
-          itemBuilder: (context, index) {
-            final stock = Stock.values[index];
-            return QuoteRow(
-              key: ValueKey(stock),
-              stock: stock,
-              onTap: () => openTradeTicket(context, stock),
-            );
-          },
+        const SliverToBoxAdapter(child: MarketSnapshot()),
+        SliverPadding(
+          padding: pageGutter,
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 19),
+                Row(
+                  spacing: 9,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Live quotes',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    Text(
+                      '${stocks.length} ${stocks.length == 1 ? 'stock' : 'stocks'}',
+                      style: TextStyle(color: colors.muted, fontSize: 12),
+                    ),
+                    IconButton(
+                      tooltip: _searchOpen ? 'Close search' : 'Search stocks',
+                      onPressed: _toggleSearch,
+                      icon: Icon(
+                        _searchOpen
+                            ? Icons.close_rounded
+                            : Icons.search_rounded,
+                        color: colors.blue,
+                      ),
+                    ),
+                  ],
+                ),
+                if (_searchOpen) ...[
+                  TextField(
+                    controller: _search,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Search stocks',
+                      prefixIcon: Icon(Icons.search_rounded),
+                      isDense: true,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final filter in _MarketFilter.values)
+                      ChoiceChip(
+                        showCheckmark: false,
+                        label: Text(filter.label),
+                        selected: _filter == filter,
+                        onSelected: (_) => setState(() => _filter = filter),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 9),
+                if (stocks.isEmpty)
+                  const EmptyPanel(
+                    icon: Icons.search_off_rounded,
+                    title: 'No matching stocks',
+                    message: 'Try a different search or choose another filter.',
+                  )
+                else
+                  const QuoteColumns(),
+              ],
+            ),
+          ),
         ),
-      ),
-    ],
-  );
+        if (stocks.isNotEmpty)
+          SliverPadding(
+            padding: pageGutter.add(const EdgeInsets.only(bottom: 16)),
+            sliver: SliverList.separated(
+              itemCount: stocks.length,
+              separatorBuilder: (_, _) => const Divider(),
+              itemBuilder: (context, index) {
+                final stock = stocks[index];
+                return QuoteRow(
+                  key: ValueKey(stock),
+                  stock: stock,
+                  onTap: () => openTradeTicket(context, stock),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
 
-  Future<void> _showFeedSettings(BuildContext context, WidgetRef ref) {
-    final current = ref.read(tickRateProvider);
+  Future<void> _showFeedSettings() {
+    final rate = ref.read(tickRateProvider);
     return showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -83,18 +197,21 @@ class MarketScreen extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                 child: Text(
                   'Feed speed',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: Theme.of(sheetContext).textTheme.titleLarge,
                 ),
               ),
-              for (final rate in TickRate.values)
+              for (final option in TickRate.values)
                 ListTile(
-                  title: Text(rate.label),
-                  subtitle: Text(rate.description),
-                  trailing: current == rate
-                      ? const Icon(Icons.check_circle, color: DeskColors.gain)
+                  title: Text(option.label),
+                  subtitle: Text(option.description),
+                  trailing: rate == option
+                      ? Icon(
+                          Icons.check_circle,
+                          color: sheetContext.deskColors.gain,
+                        )
                       : const Icon(Icons.radio_button_unchecked),
                   onTap: () {
-                    ref.read(tickRateProvider.notifier).setRate(rate);
+                    ref.read(tickRateProvider.notifier).setRate(option);
                     Navigator.pop(sheetContext);
                   },
                 ),
@@ -112,125 +229,32 @@ class _FeedRate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rate = ref.watch(tickRateProvider);
-    return Row(
-      children: [
-        const Icon(Icons.circle, size: 7, color: DeskColors.gain),
-        const SizedBox(width: 6),
-        Text(
-          rate.status,
-          style: const TextStyle(color: DeskColors.muted, fontSize: 12),
+    final colors = context.deskColors;
+    return Tooltip(
+      message: rate.description,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.selected,
+          borderRadius: BorderRadius.circular(14),
         ),
-      ],
-    );
-  }
-}
-
-class _MarketBreadth extends ConsumerWidget {
-  const _MarketBreadth();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final (up, down) = ref.watch(
-      marketProvider.select((quotes) {
-        var up = 0;
-        var down = 0;
-        for (final quote in quotes.values) {
-          if (quote.change > 0) up++;
-          if (quote.change < 0) down++;
-        }
-        return (up, down);
-      }),
-    );
-    return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xFF315260)),
-        borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF17352F), Color(0xFF182942), DeskColors.surface],
-        ),
-      ),
-      padding: const EdgeInsets.all(17),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'SESSION BREADTH',
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
-          const SizedBox(height: 12),
-          Row(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+          child: Row(
+            spacing: 5,
             children: [
-              Expanded(
-                child: _BreadthStat(
-                  '$up',
-                  'Advancing',
-                  Icons.north_east_rounded,
-                  DeskColors.gain,
-                ),
-              ),
-              Expanded(
-                child: _BreadthStat(
-                  '$down',
-                  'Declining',
-                  Icons.south_east_rounded,
-                  DeskColors.loss,
+              Icon(Icons.circle, size: 6, color: colors.gain),
+              Text(
+                rate.status,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onPrimaryContainer,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          Row(
-            spacing: 4,
-            children: [
-              for (var i = 0; i < Stock.values.length; i++)
-                Expanded(
-                  child: Container(
-                    height: 4,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(3),
-                      color: i < up
-                          ? DeskColors.gain
-                          : i >= Stock.values.length - down
-                          ? DeskColors.loss
-                          : DeskColors.outline,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
-}
-
-class _BreadthStat extends StatelessWidget {
-  const _BreadthStat(this.value, this.label, this.icon, this.color);
-
-  final String value;
-  final String label;
-  final IconData icon;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Icon(icon, color: color, size: 19),
-      const SizedBox(width: 6),
-      Text(
-        value,
-        style: TextStyle(
-          color: color,
-          fontSize: 23,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-      const SizedBox(width: 8),
-      Flexible(
-        child: Text(label, style: const TextStyle(color: DeskColors.muted)),
-      ),
-    ],
-  );
 }

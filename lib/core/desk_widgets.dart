@@ -38,7 +38,7 @@ class PageHeading extends StatelessWidget {
             children: [
               Text(title, style: Theme.of(context).textTheme.headlineLarge),
               const SizedBox(height: 6),
-              Text(subtitle, style: const TextStyle(color: DeskColors.muted)),
+              Text(subtitle, style: TextStyle(color: context.deskColors.muted)),
             ],
           ),
         ),
@@ -57,9 +57,9 @@ class DeskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: DeskColors.surface,
+      color: context.deskColors.surface,
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: DeskColors.outline),
+      border: Border.all(color: context.deskColors.outline),
     ),
     child: Padding(padding: padding ?? const EdgeInsets.all(16), child: child),
   );
@@ -89,10 +89,10 @@ class EmptyPanel extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: DeskColors.elevated,
+              color: context.deskColors.elevated,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(icon, color: DeskColors.blue, size: 24),
+            child: Icon(icon, color: context.deskColors.blue, size: 24),
           ),
           const SizedBox(height: 16),
           Text(title, style: Theme.of(context).textTheme.titleLarge),
@@ -100,7 +100,7 @@ class EmptyPanel extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: DeskColors.muted),
+            style: TextStyle(color: context.deskColors.muted),
           ),
           if (action != null) ...[const SizedBox(height: 20), action!],
         ],
@@ -132,10 +132,13 @@ class StockMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.deskColors;
     final tint = [
-      DeskColors.blue,
-      DeskColors.gain,
-      const Color(0xFFD2B3FF),
+      colors.blue,
+      colors.gain,
+      colors == DeskColors.dark
+          ? const Color(0xFFD2B3FF)
+          : const Color(0xFF7E22CE),
     ][stock.index % 3];
     return ExcludeSemantics(
       child: Container(
@@ -162,7 +165,7 @@ class StockMark extends StatelessWidget {
 class NumberText extends StatelessWidget {
   const NumberText(
     this.value, {
-    this.color = DeskColors.text,
+    this.color,
     this.size = 14,
     this.weight = FontWeight.w700,
     this.alignment = Alignment.centerRight,
@@ -170,7 +173,7 @@ class NumberText extends StatelessWidget {
   });
 
   final String value;
-  final Color color;
+  final Color? color;
   final double size;
   final FontWeight weight;
   final Alignment alignment;
@@ -184,7 +187,7 @@ class NumberText extends StatelessWidget {
       maxLines: 1,
       style: TextStyle(
         fontSize: size,
-        color: color,
+        color: color ?? context.deskColors.text,
         fontWeight: weight,
         fontFeatures: tabularFigures,
       ),

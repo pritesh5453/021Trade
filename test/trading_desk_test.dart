@@ -4,6 +4,8 @@ import 'package:assignment/core/money.dart';
 import 'package:assignment/features/holdings/application/holdings_providers.dart';
 import 'package:assignment/features/market/application/market_providers.dart';
 import 'package:assignment/features/market/domain/stock.dart';
+import 'package:assignment/features/market/presentation/quote_row.dart';
+import 'package:assignment/features/profile/application/appearance_controller.dart';
 import 'package:assignment/features/trading/application/trading_controller.dart';
 import 'package:assignment/features/watchlists/application/watchlists_controller.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +15,76 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/memory_store.dart';
 
 void main() {
+  testWidgets('the profile switches palettes and restores the saved choice', (
+    tester,
+  ) async {
+    final store = MemoryStore();
+    await _openDesk(tester, store: store);
+    ThemeData theme() => Theme.of(tester.element(find.byType(NavigationBar)));
+
+    expect(theme().scaffoldBackgroundColor, const Color(0xFF0C111B));
+    await _goTo(tester, 4);
+    await tester.tap(find.text('Light'));
+    await _transition(tester);
+    expect(theme().brightness, Brightness.light);
+    expect(theme().scaffoldBackgroundColor, const Color(0xFFF8FAFC));
+    expect(theme().colorScheme.surface, Colors.white);
+    expect(theme().colorScheme.primary, const Color(0xFF16A34A));
+    expect(theme().colorScheme.error, const Color(0xFFDC2626));
+    expect(theme().colorScheme.onSurfaceVariant, const Color(0xFF64748B));
+    expect(await store.read(AppearanceController.storageKey), {
+      'theme': 'light',
+    });
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _openDesk(tester, store: store);
+    expect(theme().brightness, Brightness.light);
+    await _goTo(tester, 4);
+    await tester.tap(find.text('Dark'));
+    await _transition(tester);
+    expect(theme().brightness, Brightness.dark);
+    expect(await store.read(AppearanceController.storageKey), {
+      'theme': 'dark',
+    });
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('market search and direction filters preserve quote navigation', (
+    tester,
+  ) async {
+    await _openDesk(tester);
+    await tester.tap(find.text('Losers'));
+    await _transition(tester);
+    expect(
+      tester
+          .widgetList<QuoteRow>(find.byType(QuoteRow))
+          .map((row) => row.stock),
+      contains(Stock.infy),
+    );
+    expect(
+      tester
+          .widgetList<QuoteRow>(find.byType(QuoteRow))
+          .map((row) => row.stock),
+      isNot(contains(Stock.reliance)),
+    );
+
+    await tester.tap(find.byTooltip('Search stocks'));
+    await _transition(tester);
+    await tester.enterText(find.byType(TextField), 'Airtel');
+    await _transition(tester);
+    expect(
+      tester.widget<QuoteRow>(find.byType(QuoteRow)).stock,
+      Stock.bhartiAirtel,
+    );
+    await tester.tap(find.byType(QuoteRow));
+    await _transition(tester);
+    expect(find.text('Order ticket'), findsOneWidget);
+    expect(find.text('BHARTIARTL'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('create a list, buy from a quote, sell from holdings', (
     tester,
   ) async {
@@ -118,14 +190,17 @@ void main() {
   });
 }
 
-Future<ProviderContainer> _openDesk(WidgetTester tester) async {
+Future<ProviderContainer> _openDesk(
+  WidgetTester tester, {
+  MemoryStore? store,
+}) async {
   tester.view.physicalSize = const Size(360, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [localStoreProvider.overrideWithValue(MemoryStore())],
+      overrides: [localStoreProvider.overrideWithValue(store ?? MemoryStore())],
       child: const MarketlineApp(),
     ),
   );

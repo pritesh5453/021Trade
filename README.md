@@ -15,13 +15,14 @@ No API keys, backend, environment file, or code generation are required. On Wind
 
 ## Walkthrough
 
-The companion MP4 shows the live feed at normal and stress speeds, watchlist editing, validated buys and sells, live holdings, and data restored after a reload.
+The companion MP4 shows the light and dark themes, market search and filters, the live feed at normal and stress speeds, watchlist editing, validated buys and sells, live holdings, and data restored after a reload.
 
-1. Open **Market** and scroll the ten quotes. Normal speed updates one stock every two seconds. The LTP number flashes green or red on each tick. Use **Feed settings** to test at 50 or 100 total ticks per second.
+1. Open **Market** to view market breadth and the leading gainers and losers. Search by symbol or company name, or filter the live quotes by direction. Normal speed updates one stock every two seconds. Use **Feed settings** to test at 50 or 100 total ticks per second.
 2. In **Watchlists**, tap **+** to make a list, then **Add stocks**. Drag the row handles to reorder. The overflow menu supports renaming the list, removing individual stocks, and deleting the list.
 3. Tap a stock to open its order ticket. Try a fractional quantity or a buy above available cash to see inline validation. Submit a valid buy and check the receipt's fill price and exact order value.
 4. Open **Holdings** to see the position and its live P&L. The sort menu offers P&L descending, symbol ascending and current value descending. Tap the position to sell shares. Selling the full quantity removes the position.
 5. Open **Orders** to see the available cash and receipts. Close and reopen the app to verify watchlists, holdings, cash and orders are restored.
+6. In **Profile**, choose **Light** or **Dark**. The app remembers the selection after a restart.
 
 ## Architecture
 
@@ -34,6 +35,7 @@ lib/
     watchlists/        Watchlist model, persistence controller and stock picker
     trading/           Positions, order fills, ticket, receipts and history
     holdings/          Live valuation, sorting, totals and portfolio UI
+    profile/           Account overview and persisted appearance preferences
 test/                  Trading math, provider regressions and UI flows
 ```
 
@@ -49,4 +51,4 @@ flutter analyze
 flutter test
 ```
 
-The tests cover exact decimal fills, partial and full sells, invalid quantities, concurrent submissions, storage failure and retry, watchlist editing and restoration, quote isolation at 100 ticks per second, live P&L reordering, and the buy/sell flow from the UI.
+The tests cover persisted appearance, market search and filters, exact decimal fills, partial and full sells, invalid quantities, concurrent submissions, storage failure and retry, watchlist editing and restoration, quote isolation at 100 ticks per second, live P&L reordering, and the buy/sell flow from the UI.

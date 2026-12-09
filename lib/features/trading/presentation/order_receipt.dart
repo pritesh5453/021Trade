@@ -25,10 +25,10 @@ class OrderReceipt extends StatelessWidget {
         child: ListView(
           padding: pageGutter.add(const EdgeInsets.symmetric(vertical: 24)),
           children: [
-            const Icon(
+            Icon(
               Icons.check_circle_rounded,
               size: 58,
-              color: DeskColors.gain,
+              color: context.deskColors.gain,
             ),
             const SizedBox(height: 16),
             Text(
@@ -40,7 +40,7 @@ class OrderReceipt extends StatelessWidget {
             Text(
               '${order.side.label} · ${order.stock.symbol} · Market',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: DeskColors.muted),
+              style: TextStyle(color: context.deskColors.muted),
             ),
             const SizedBox(height: 24),
             DeskCard(
@@ -87,7 +87,7 @@ class TradeDetail extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(
-        child: Text(label, style: const TextStyle(color: DeskColors.muted)),
+        child: Text(label, style: TextStyle(color: context.deskColors.muted)),
       ),
       const SizedBox(width: 12),
       Flexible(child: NumberText(value)),

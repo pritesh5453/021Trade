@@ -99,7 +99,7 @@ class _TradeTicketState extends ConsumerState<TradeTicket> {
                             ),
                             Text(
                               stock.company,
-                              style: const TextStyle(color: DeskColors.muted),
+                              style: TextStyle(color: context.deskColors.muted),
                             ),
                           ],
                         ),
@@ -172,7 +172,7 @@ class _TradeTicketState extends ConsumerState<TradeTicket> {
                       liveRegion: true,
                       child: Text(
                         _orderError!,
-                        style: const TextStyle(color: DeskColors.loss),
+                        style: TextStyle(color: context.deskColors.loss),
                       ),
                     ),
                   ],
@@ -181,7 +181,8 @@ class _TradeTicketState extends ConsumerState<TradeTicket> {
                     onPressed: _submitting ? null : _submit,
                     style: _side == OrderSide.sell
                         ? FilledButton.styleFrom(
-                            backgroundColor: DeskColors.loss,
+                            backgroundColor: context.deskColors.loss,
+                            foregroundColor: context.deskColors.onLoss,
                           )
                         : null,
                     icon: _submitting
@@ -201,10 +202,13 @@ class _TradeTicketState extends ConsumerState<TradeTicket> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  const Text(
+                  Text(
                     'Market orders fill at the live price when submitted.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: DeskColors.muted, fontSize: 12),
+                    style: TextStyle(
+                      color: context.deskColors.muted,
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ],
@@ -246,7 +250,7 @@ class _LiveQuote extends ConsumerWidget {
           ),
           NumberText(
             formatPercent(quote.change, stock.previousClose),
-            color: DeskColors.forChange(quote.change),
+            color: context.deskColors.forChange(quote.change),
           ),
         ],
       ),

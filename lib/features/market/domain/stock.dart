@@ -34,12 +34,14 @@ class Quote {
     required this.price,
     required this.previousPrice,
     this.revision = 0,
+    this.recentPrices = const [],
   });
 
   final Stock stock;
   final int price;
   final int previousPrice;
   final int revision;
+  final List<int> recentPrices;
 
   int get change => price - stock.previousClose;
   bool get movedUp => price > previousPrice;
