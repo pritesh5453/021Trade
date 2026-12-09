@@ -10,14 +10,25 @@ import '../application/trading_controller.dart';
 import '../domain/trading_account.dart';
 import 'order_receipt.dart';
 
-Future<void> openTradeTicket(BuildContext context, Stock stock) => Navigator.of(
-  context,
-).push<void>(MaterialPageRoute(builder: (_) => TradeTicket(stock: stock)));
+Future<void> openTradeTicket(
+  BuildContext context,
+  Stock stock, {
+  OrderSide side = OrderSide.buy,
+}) => Navigator.of(context).push<void>(
+  MaterialPageRoute(
+    builder: (_) => TradeTicket(stock: stock, initialSide: side),
+  ),
+);
 
 class TradeTicket extends ConsumerStatefulWidget {
-  const TradeTicket({required this.stock, super.key});
+  const TradeTicket({
+    required this.stock,
+    this.initialSide = OrderSide.buy,
+    super.key,
+  });
 
   final Stock stock;
+  final OrderSide initialSide;
 
   @override
   ConsumerState<TradeTicket> createState() => _TradeTicketState();
@@ -25,7 +36,7 @@ class TradeTicket extends ConsumerStatefulWidget {
 
 class _TradeTicketState extends ConsumerState<TradeTicket> {
   final _quantity = TextEditingController(text: '1');
-  var _side = OrderSide.buy;
+  late var _side = widget.initialSide;
   var _submitting = false;
   String? _quantityError;
   String? _orderError;

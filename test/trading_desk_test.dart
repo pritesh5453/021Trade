@@ -5,6 +5,7 @@ import 'package:assignment/features/holdings/application/holdings_providers.dart
 import 'package:assignment/features/market/application/market_providers.dart';
 import 'package:assignment/features/market/domain/stock.dart';
 import 'package:assignment/features/market/presentation/quote_row.dart';
+import 'package:assignment/features/market/presentation/stock_price_chart.dart';
 import 'package:assignment/features/profile/application/appearance_controller.dart';
 import 'package:assignment/features/trading/application/trading_controller.dart';
 import 'package:assignment/features/watchlists/application/watchlists_controller.dart';
@@ -57,7 +58,7 @@ void main() {
   ) async {
     await _openDesk(tester);
     expect(find.text('Market overview'), findsOneWidget);
-    final viewAll = find.widgetWithText(TextButton, 'View all 10 stocks');
+    final viewAll = find.widgetWithText(TextButton, 'All stocks');
     await tester.ensureVisible(viewAll);
     await tester.pump();
     await tester.tap(viewAll);
@@ -87,8 +88,16 @@ void main() {
     );
     await tester.tap(find.byType(QuoteRow));
     await _transition(tester);
-    expect(find.text('Order ticket'), findsOneWidget);
+    expect(find.text('Price chart'), findsOneWidget);
     expect(find.text('BHARTIARTL'), findsOneWidget);
+    await tester.tap(find.text('1D'));
+    await _transition(tester);
+    await tester.tapAt(tester.getCenter(find.byType(StockPriceChart)));
+    await tester.pump();
+    expect(find.byTooltip('Clear chart selection'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Sell'));
+    await _transition(tester);
+    expect(find.text('Place Sell order'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -140,23 +149,30 @@ void main() {
     await _transition(tester);
 
     await _goTo(tester, 0);
-    expect(find.text('Balance'), findsOneWidget);
+    await tester.tap(find.text('Wallet'));
+    await _transition(tester);
+    expect(find.text('Available cash'), findsOneWidget);
     expect(
       find.text(formatPaise(container.read(tradingProvider).requireValue.cash)),
       findsOneWidget,
     );
     expect(find.text(formatPaise(bought.value)), findsWidgets);
+    await tester.tapAt(const Offset(10, 70));
+    await _transition(tester);
 
     await _goTo(tester, 2);
     expect(find.text('2 shares'), findsOneWidget);
     expect(find.text('TOTAL P&L'), findsOneWidget);
+    await tester.tap(find.text('Positions'));
+    await _transition(tester);
+    expect(find.textContaining('Cost ₹'), findsOneWidget);
     await tester.tap(find.byTooltip('Sort holdings'));
     await _transition(tester);
     await tester.tap(
       find.widgetWithText(CheckedPopupMenuItem<HoldingsSort>, 'Symbol (A–Z)'),
     );
     await _transition(tester);
-    expect(find.text('Symbol'), findsOneWidget);
+    expect(find.text('Sort: Symbol'), findsOneWidget);
     await tester.tap(find.text('RELIANCE'));
     await _transition(tester);
     await tester.tap(find.text('Sell'));
@@ -170,10 +186,15 @@ void main() {
     expect(find.text('Sell · RELIANCE · Market'), findsOneWidget);
     await tester.tap(find.text('Done'));
     await _transition(tester);
-    expect(find.text('No holdings yet'), findsOneWidget);
+    expect(find.text('No open positions'), findsOneWidget);
 
     await _goTo(tester, 3);
-    expect(find.text('Order history'), findsOneWidget);
+    await tester.tap(find.text('Pending'));
+    await _transition(tester);
+    expect(find.text('No pending orders'), findsOneWidget);
+    await tester.tap(find.text('Executed'));
+    await _transition(tester);
+    expect(find.text('EXECUTED'), findsNWidgets(2));
     expect(find.textContaining('Sell · 2 shares'), findsOneWidget);
     expect(find.textContaining('Buy · 2 shares'), findsOneWidget);
     expect(tester.takeException(), isNull);

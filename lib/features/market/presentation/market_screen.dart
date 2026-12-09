@@ -3,12 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/desk_widgets.dart';
-import '../../trading/presentation/trade_ticket.dart';
 import '../application/market_overview.dart';
 import '../application/market_providers.dart';
 import '../domain/stock.dart';
 import 'market_snapshot.dart';
 import 'quote_row.dart';
+import 'stock_detail_screen.dart';
 
 enum _MarketFilter {
   all('All stocks'),
@@ -21,7 +21,9 @@ enum _MarketFilter {
 }
 
 class MarketScreen extends ConsumerStatefulWidget {
-  const MarketScreen({super.key});
+  const MarketScreen({this.startWithSearch = false, super.key});
+
+  final bool startWithSearch;
 
   @override
   ConsumerState<MarketScreen> createState() => _MarketScreenState();
@@ -30,7 +32,7 @@ class MarketScreen extends ConsumerStatefulWidget {
 class _MarketScreenState extends ConsumerState<MarketScreen> {
   final _search = TextEditingController();
   var _filter = _MarketFilter.all;
-  var _searchOpen = false;
+  late var _searchOpen = widget.startWithSearch;
 
   @override
   void dispose() {
@@ -172,7 +174,7 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                 return QuoteRow(
                   key: ValueKey(stock),
                   stock: stock,
-                  onTap: () => openTradeTicket(context, stock),
+                  onTap: () => openStockDetail(context, stock),
                 );
               },
             ),

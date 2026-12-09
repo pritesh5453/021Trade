@@ -6,10 +6,10 @@ import '../../../app/theme.dart';
 import '../../../core/desk_widgets.dart';
 import '../../../core/money.dart';
 import '../../../core/trend_sparkline.dart';
-import '../../trading/presentation/trade_ticket.dart';
 import '../application/market_overview.dart';
 import '../application/market_providers.dart';
 import '../domain/stock.dart';
+import 'stock_detail_screen.dart';
 
 class MarketSnapshot extends ConsumerWidget {
   const MarketSnapshot({super.key});
@@ -151,7 +151,7 @@ class _MoverCard extends ConsumerWidget {
       label: gains ? 'TOP GAINER' : 'TOP LOSER',
       icon: gains ? Icons.north_east_rounded : Icons.south_east_rounded,
       accent: accent,
-      onTap: stock == null ? null : () => openTradeTicket(context, stock),
+      onTap: stock == null ? null : () => openStockDetail(context, stock),
       child: quote == null
           ? Align(
               alignment: Alignment.centerLeft,

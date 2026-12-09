@@ -15,6 +15,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/memory_store.dart';
 
 void main() {
+  test(
+    'chart history keeps the current price and coalesces ticks in each bucket',
+    () {
+      var now = DateTime.utc(2026, 12, 9, 10);
+      final feed = MockMarketFeed(random: Random(5), now: () => now);
+      final quotes = feed.initialQuotes();
+      final opening = quotes[Stock.reliance]!;
+      expect(opening.history.first.time, now.subtract(const Duration(days: 1)));
+      expect(opening.history.last.price, opening.price);
+
+      now = now.add(const Duration(seconds: 2));
+      final changed = feed.nextQuote(quotes);
+      expect(changed.stock, Stock.reliance);
+      expect(changed.history, hasLength(opening.history.length));
+      expect(changed.history.last.time, now);
+      expect(changed.history.last.price, changed.price);
+      expect(changed.recentPrices.last, changed.price);
+    },
+  );
+
   test('watchlists restore saved order, rename, and deletions', () async {
     final store = MemoryStore();
     final first = _container(store);

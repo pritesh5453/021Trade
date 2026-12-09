@@ -41,7 +41,7 @@ class DeskColors {
     muted: Color(0xFF64748B),
     gain: Color(0xFF16A34A),
     loss: Color(0xFFDC2626),
-    blue: Color(0xFF345EAB),
+    blue: Color(0xFF0755EB),
     onGain: Color(0xFF07170C),
     onLoss: Colors.white,
     selected: Color(0xFFDCFCE7),
@@ -59,6 +59,8 @@ class DeskColors {
   final Color onGain;
   final Color onLoss;
   final Color selected;
+
+  Color get onBlue => this == dark ? background : Colors.white;
 
   Color forChange(int value) => switch (value) {
     > 0 => gain,

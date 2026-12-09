@@ -176,7 +176,12 @@ class _WatchlistsScreenState extends ConsumerState<WatchlistsScreen> {
         if (ready && selected != null) ...[
           SliverPadding(
             padding: pageGutter,
-            sliver: _listCard(selected, stocks, filtered: query.isNotEmpty),
+            sliver: _listCard(
+              selected,
+              stocks,
+              lists: lists,
+              filtered: query.isNotEmpty,
+            ),
           ),
           SliverPadding(
             padding: pageGutter.add(const EdgeInsets.only(top: 16, bottom: 20)),
@@ -251,7 +256,6 @@ class _WatchlistsScreenState extends ConsumerState<WatchlistsScreen> {
   );
 
   Widget _watchlistTabs(List<Watchlist> lists, Watchlist selected) {
-    final colors = context.deskColors;
     return Row(
       spacing: 10,
       children: [
@@ -262,24 +266,10 @@ class _WatchlistsScreenState extends ConsumerState<WatchlistsScreen> {
               spacing: 8,
               children: [
                 for (final list in lists)
-                  ChoiceChip(
-                    showCheckmark: false,
-                    label: Text(list.name),
+                  DeskSelectionChip(
+                    label: list.name,
                     selected: list.id == selected.id,
-                    backgroundColor: colors.surface,
-                    selectedColor: colors.blue.withValues(alpha: .12),
-                    side: BorderSide(
-                      color: list.id == selected.id
-                          ? colors.blue
-                          : colors.outline,
-                    ),
-                    labelStyle: TextStyle(
-                      color: list.id == selected.id
-                          ? colors.blue
-                          : colors.muted,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    onSelected: (_) => _select(list.id),
+                    onSelected: () => _select(list.id),
                   ),
               ],
             ),
@@ -297,6 +287,7 @@ class _WatchlistsScreenState extends ConsumerState<WatchlistsScreen> {
   Widget _listCard(
     Watchlist list,
     List<Stock> stocks, {
+    required List<Watchlist> lists,
     required bool filtered,
   }) {
     final colors = context.deskColors;
@@ -322,11 +313,37 @@ class _WatchlistsScreenState extends ConsumerState<WatchlistsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             spacing: 3,
                             children: [
-                              Text(
-                                list.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleLarge,
+                              PopupMenuButton<int>(
+                                tooltip: 'Switch watchlist',
+                                initialValue: list.id,
+                                onSelected: _select,
+                                itemBuilder: (_) => [
+                                  for (final saved in lists)
+                                    CheckedPopupMenuItem(
+                                      value: saved.id,
+                                      checked: saved.id == list.id,
+                                      child: Text(saved.name),
+                                    ),
+                                ],
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        list.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleLarge,
+                                      ),
+                                    ),
+                                    const Icon(
+                                      Icons.expand_more_rounded,
+                                      size: 19,
+                                    ),
+                                  ],
+                                ),
                               ),
                               Text(
                                 '${list.stocks.length} '

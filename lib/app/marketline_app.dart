@@ -9,6 +9,7 @@ import '../features/market/application/market_providers.dart';
 import '../features/market/presentation/market_screen.dart';
 import '../features/profile/application/appearance_controller.dart';
 import '../features/profile/presentation/profile_screen.dart';
+import '../features/trading/presentation/account_sheets.dart';
 import '../features/trading/presentation/orders_screen.dart';
 import '../features/watchlists/presentation/watchlists_screen.dart';
 import 'theme.dart';
@@ -44,19 +45,21 @@ class _TradingDeskState extends ConsumerState<_TradingDesk> {
   var _tab = 0;
   int? _watchlistId;
 
-  void _browseMarket() {
+  void _browseMarket({bool search = false}) {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => Scaffold(
           appBar: AppBar(title: const Text('Marketline')),
-          body: const SafeArea(
+          body: SafeArea(
             top: false,
-            child: ContentWidth(child: MarketScreen()),
+            child: ContentWidth(child: MarketScreen(startWithSearch: search)),
           ),
         ),
       ),
     );
   }
+
+  void _selectTab(int tab) => setState(() => _tab = tab);
 
   void _openProfile() {
     Navigator.of(context).push<void>(
@@ -77,7 +80,12 @@ class _TradingDeskState extends ConsumerState<_TradingDesk> {
     // Start the feed at the desk level even when no quotes are on screen.
     ref.watch(marketProvider.select((_) => true));
     final screen = switch (_tab) {
-      0 => DashboardScreen(onBrowseMarket: _browseMarket),
+      0 => DashboardScreen(
+        onBrowseMarket: _browseMarket,
+        onWatchlists: () => _selectTab(1),
+        onHoldings: () => _selectTab(2),
+        onOrders: () => _selectTab(3),
+      ),
       1 => WatchlistsScreen(
         selectedId: _watchlistId,
         onSelect: (id) => setState(() => _watchlistId = id),
@@ -96,7 +104,12 @@ class _TradingDeskState extends ConsumerState<_TradingDesk> {
           child: ContentWidth(
             child: Column(
               children: [
-                if (_tab != 1) _DeskHeader(onProfile: _openProfile),
+                if (_tab == 0)
+                  _DeskHeader(
+                    onSearch: () => _browseMarket(search: true),
+                    onActivity: () => showOrderActivity(context),
+                    onProfile: _openProfile,
+                  ),
                 Expanded(
                   child: PageStorage(bucket: _scrollPositions, child: screen),
                 ),
@@ -115,26 +128,26 @@ class _TradingDeskState extends ConsumerState<_TradingDesk> {
               constraints: const BoxConstraints(maxWidth: contentWidth),
               child: NavigationBar(
                 selectedIndex: _tab,
-                onDestinationSelected: (tab) => setState(() => _tab = tab),
+                onDestinationSelected: _selectTab,
                 destinations: const [
                   NavigationDestination(
-                    icon: Icon(Icons.dashboard_outlined),
-                    selectedIcon: Icon(Icons.dashboard_rounded),
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home_rounded),
                     label: 'Dashboard',
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.bookmarks_outlined),
-                    selectedIcon: Icon(Icons.bookmarks_rounded),
+                    icon: Icon(Icons.list_alt_outlined),
+                    selectedIcon: Icon(Icons.format_list_bulleted_rounded),
                     label: 'Watchlists',
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.donut_large_outlined),
-                    selectedIcon: Icon(Icons.donut_large_rounded),
+                    icon: Icon(Icons.work_outline_rounded),
+                    selectedIcon: Icon(Icons.work_rounded),
                     label: 'Holdings',
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.receipt_long_outlined),
-                    selectedIcon: Icon(Icons.receipt_long_rounded),
+                    icon: Icon(Icons.schedule_outlined),
+                    selectedIcon: Icon(Icons.watch_later_rounded),
                     label: 'Orders',
                   ),
                 ],
@@ -148,8 +161,14 @@ class _TradingDeskState extends ConsumerState<_TradingDesk> {
 }
 
 class _DeskHeader extends StatelessWidget {
-  const _DeskHeader({required this.onProfile});
+  const _DeskHeader({
+    required this.onSearch,
+    required this.onActivity,
+    required this.onProfile,
+  });
 
+  final VoidCallback onSearch;
+  final VoidCallback onActivity;
   final VoidCallback onProfile;
 
   @override
@@ -165,12 +184,12 @@ class _DeskHeader extends StatelessWidget {
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: colors.gain,
+                  color: colors.blue.withValues(alpha: .12),
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Icon(
-                  Icons.show_chart_rounded,
-                  color: colors.onGain,
+                  Icons.multiline_chart_rounded,
+                  color: colors.blue,
                   size: 24,
                 ),
               ),
@@ -190,6 +209,18 @@ class _DeskHeader extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+              IconButton(
+                tooltip: 'Find stocks',
+                onPressed: onSearch,
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.search_rounded, size: 21),
+              ),
+              IconButton(
+                tooltip: 'Order activity',
+                onPressed: onActivity,
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.notifications_none_rounded, size: 21),
               ),
               IconButton(
                 tooltip: 'Profile',

@@ -28,6 +28,13 @@ enum Stock {
       values.firstWhere((stock) => stock.symbol == symbol);
 }
 
+class PricePoint {
+  const PricePoint(this.time, this.price);
+
+  final DateTime time;
+  final int price;
+}
+
 class Quote {
   const Quote({
     required this.stock,
@@ -35,6 +42,7 @@ class Quote {
     required this.previousPrice,
     this.revision = 0,
     this.recentPrices = const [],
+    this.history = const [],
   });
 
   final Stock stock;
@@ -42,6 +50,7 @@ class Quote {
   final int previousPrice;
   final int revision;
   final List<int> recentPrices;
+  final List<PricePoint> history;
 
   int get change => price - stock.previousClose;
   bool get movedUp => price > previousPrice;

@@ -15,13 +15,13 @@ No API keys, backend, environment file, or code generation are required. On Wind
 
 ## Walkthrough
 
-The companion MP4 shows the light and dark themes, market search and filters, the live feed at normal and stress speeds, watchlist editing, validated buys and sells, live holdings, and data restored after a reload.
+The companion MP4 shows both themes, the simulated indexes, interactive stock chart, watchlist editing, order execution and live holdings.
 
-1. Open **Dashboard** to see available cash, invested capital, current value and portfolio P&L. Tap **View all 10 stocks** to browse, search and filter live quotes. Normal speed updates one stock every two seconds. Use **Feed settings** to test at 50 or 100 total ticks per second.
+1. Open **Dashboard** for illustrative NIFTY 50 and SENSEX cards calculated from the app's mock stocks. Open **Wallet** for cash and portfolio totals, or **All stocks** to browse, search and filter live quotes. Normal speed updates one stock every two seconds. Use **Feed settings** to test at 50 or 100 total ticks per second.
 2. In **Watchlists**, switch between lists using the tabs. Tap **+** to create a list or **Add stocks** to update its contents. Drag the row handles to reorder, use the list header to rename or delete, or remove specific stocks from the overflow menu.
-3. Tap a stock to open its order ticket. Try a fractional quantity or a buy above available cash to see inline validation. Submit a valid buy and check the receipt's fill price and exact order value.
-4. Open **Holdings** to see the position and its live P&L. The sort menu offers P&L descending, symbol ascending and current value descending. Tap the position to sell shares. Selling the full quantity removes the position.
-5. Open **Orders** to see the available cash and receipts. Close and reopen the app to verify watchlists, holdings, cash and orders are restored.
+3. Tap a Dashboard or Market quote to open the stock detail. Change the chart range, or tap and drag a point to inspect the price and time. **Buy** and **Sell** open the corresponding ticket. Watchlist rows open the ticket directly.
+4. Open **Holdings** to see the position and its live P&L or switch to **Positions** for cost and current value. The sort menu offers P&L descending, symbol ascending and current value descending. Tap the position to sell shares. Selling the full quantity removes the position.
+5. Open **Orders** for fills grouped by day. The Pending and Cancelled filters are empty because simulated market orders execute immediately. Close and reopen the app to verify watchlists, holdings, cash and orders are restored.
 6. Open **Profile** from the avatar in the Dashboard header and choose **Light** or **Dark**. The app remembers the selection after a restart.
 
 ## Architecture
@@ -31,8 +31,8 @@ lib/
   app/                 App shell, navigation and Material theme
   core/                INR formatting, local storage and shared widgets
   features/
-    dashboard/         Live account summary, portfolio trend and market preview
-    market/            Stock universe, mock feed, quote providers and market UI
+    dashboard/         Simulated indexes, shortcuts and market preview
+    market/            Stock universe, mock feed, quote providers and detail charts
     watchlists/        Watchlist model, persistence controller and stock picker
     trading/           Positions, order fills, ticket, receipts and history
     holdings/          Live valuation, sorting, totals and portfolio UI

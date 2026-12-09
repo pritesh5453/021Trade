@@ -5,23 +5,30 @@ import '../../../app/theme.dart';
 import '../../../core/desk_widgets.dart';
 import '../../../core/money.dart';
 import '../../../core/trend_sparkline.dart';
-import '../../holdings/application/holdings_providers.dart';
 import '../../market/domain/stock.dart';
 import '../../market/presentation/quote_row.dart';
-import '../../trading/application/trading_controller.dart';
-import '../../trading/presentation/trade_ticket.dart';
-import '../application/portfolio_trend.dart';
+import '../../market/presentation/stock_detail_screen.dart';
+import '../../trading/presentation/account_sheets.dart';
+import '../application/market_benchmarks.dart';
 
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({required this.onBrowseMarket, super.key});
+  const DashboardScreen({
+    required this.onBrowseMarket,
+    required this.onWatchlists,
+    required this.onHoldings,
+    required this.onOrders,
+    super.key,
+  });
 
   final VoidCallback onBrowseMarket;
+  final VoidCallback onWatchlists;
+  final VoidCallback onHoldings;
+  final VoidCallback onOrders;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.deskColors;
-    final hour = DateTime.now().hour;
-    final greeting = switch (hour) {
+    final greeting = switch (DateTime.now().hour) {
       >= 5 && < 12 => 'Good morning',
       >= 12 && < 17 => 'Good afternoon',
       _ => 'Good evening',
@@ -34,24 +41,79 @@ class DashboardScreen extends StatelessWidget {
           '$greeting, Pritesh',
           style: Theme.of(
             context,
-          ).textTheme.headlineLarge?.copyWith(fontSize: 25),
+          ).textTheme.headlineLarge?.copyWith(fontSize: 24),
         ),
         const SizedBox(height: 5),
         Row(
           spacing: 6,
           children: [
             Icon(Icons.circle, size: 7, color: colors.gain),
-            Text(
-              'Live simulated market',
-              style: TextStyle(color: colors.muted),
+            Flexible(
+              child: Text(
+                'Market is live · Simulated',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: colors.muted),
+              ),
             ),
           ],
         ),
         const SizedBox(height: 14),
-        const _AccountSummary(),
-        const SizedBox(height: 22),
-        Text('Market overview', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 9),
+        Row(
+          spacing: 10,
+          children: [
+            for (final index in MarketBenchmark.values)
+              Expanded(child: _BenchmarkCard(index: index)),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          spacing: 7,
+          children: [
+            Expanded(
+              child: _Shortcut(
+                'Watchlist',
+                Icons.bookmark_border_rounded,
+                onWatchlists,
+              ),
+            ),
+            Expanded(
+              child: _Shortcut(
+                'Holdings',
+                Icons.work_outline_rounded,
+                onHoldings,
+              ),
+            ),
+            Expanded(
+              child: _Shortcut('Orders', Icons.receipt_long_outlined, onOrders),
+            ),
+            Expanded(
+              child: _Shortcut(
+                'Wallet',
+                Icons.account_balance_wallet_outlined,
+                () => showWallet(context),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 13),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Market overview',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            TextButton.icon(
+              onPressed: onBrowseMarket,
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(Icons.chevron_right_rounded, size: 17),
+              label: const Text('All stocks'),
+              style: TextButton.styleFrom(foregroundColor: colors.blue),
+            ),
+          ],
+        ),
         Material(
           color: colors.surface,
           clipBehavior: Clip.antiAlias,
@@ -63,21 +125,14 @@ class DashboardScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final stock in Stock.values.take(5)) ...[
+                if (stock != Stock.values.first) const Divider(),
                 QuoteRow(
                   key: ValueKey(stock),
                   stock: stock,
                   showTrend: true,
-                  onTap: () => openTradeTicket(context, stock),
+                  onTap: () => openStockDetail(context, stock),
                 ),
-                const Divider(),
               ],
-              TextButton.icon(
-                onPressed: onBrowseMarket,
-                iconAlignment: IconAlignment.end,
-                icon: const Icon(Icons.chevron_right_rounded, size: 18),
-                label: Text('View all ${Stock.values.length} stocks'),
-                style: TextButton.styleFrom(foregroundColor: colors.blue),
-              ),
             ],
           ),
         ),
@@ -86,141 +141,95 @@ class DashboardScreen extends StatelessWidget {
   }
 }
 
-class _AccountSummary extends ConsumerWidget {
-  const _AccountSummary();
+class _BenchmarkCard extends ConsumerWidget {
+  const _BenchmarkCard({required this.index});
+
+  final MarketBenchmark index;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final account = ref.watch(tradingProvider);
-    if (account.hasError) {
-      return LoadError(
-        message: 'Your account balance could not be restored.',
-        retry: () => ref.invalidate(tradingProvider),
-      );
-    }
-    final totals = ref.watch(portfolioTotalsProvider);
-    final points = ref.watch(portfolioTrendProvider);
-    final colors = context.deskColors;
-    final cash = account.value?.cash;
-    final profit = totals.value - totals.invested;
-    final trendColor = colors.forChange(profit);
-    return DeskCard(
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 13, 10, 11),
-            child: Row(
-              spacing: 8,
-              children: [
-                Expanded(
-                  child: _AccountMetric(
-                    label: 'Balance',
-                    value: cash,
-                    icon: Icons.account_balance_wallet_outlined,
-                    color: colors.blue,
-                  ),
-                ),
-                Expanded(
-                  child: _AccountMetric(
-                    label: 'Invested',
-                    value: cash == null ? null : totals.invested,
-                    icon: Icons.layers_outlined,
-                    color: colors.blue,
-                  ),
-                ),
-                Expanded(
-                  child: _AccountMetric(
-                    label: 'Current value',
-                    value: cash == null ? null : totals.value,
-                    icon: Icons.bar_chart_rounded,
-                    color: colors.gain,
-                  ),
-                ),
-              ],
+    final data = ref.watch(marketBenchmarkProvider(index));
+    final change = data.level - index.previousClose;
+    final color = context.deskColors.forChange(change);
+    return Tooltip(
+      message: 'Simulated ${index.label} benchmark',
+      child: DeskCard(
+        padding: const EdgeInsets.fromLTRB(12, 11, 12, 9),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              index.label,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
             ),
-          ),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(13, 9, 13, 11),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 3,
-                    children: [
-                      Text(
-                        'Total P&L',
-                        style: TextStyle(color: colors.muted, fontSize: 12),
-                      ),
-                      NumberText(
-                        cash == null
-                            ? '—'
-                            : '${formatPaise(profit, signed: true)} '
-                                  '(${formatPercent(profit, totals.invested)})',
-                        color: trendColor,
-                        size: 16,
-                        alignment: Alignment.centerLeft,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 9),
-                TrendSparkline(
-                  size: const Size(83, 32),
-                  values: points,
-                  color: trendColor,
-                ),
-              ],
+            const SizedBox(height: 4),
+            NumberText(
+              formatPaise(data.level, currency: false),
+              size: 22,
+              weight: FontWeight.w800,
+              alignment: Alignment.centerLeft,
             ),
-          ),
-        ],
+            NumberText(
+              '${formatPaise(change, signed: true, currency: false)} '
+              '(${formatPercent(change, index.previousClose)})',
+              size: 12,
+              color: color,
+              alignment: Alignment.centerLeft,
+            ),
+            const SizedBox(height: 8),
+            LayoutBuilder(
+              builder: (_, constraints) => TrendSparkline(
+                values: data.history,
+                color: color,
+                size: Size(constraints.maxWidth, 32),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _AccountMetric extends StatelessWidget {
-  const _AccountMetric({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.color,
-  });
+class _Shortcut extends StatelessWidget {
+  const _Shortcut(this.label, this.icon, this.onTap);
 
   final String label;
-  final int? value;
   final IconData icon;
-  final Color color;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final value = this.value;
-    return Column(
-      children: [
-        Container(
-          width: 35,
-          height: 26,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: .12),
-            borderRadius: BorderRadius.circular(9),
+    final colors = context.deskColors;
+    return Material(
+      color: colors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: colors.outline),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+          child: Column(
+            spacing: 5,
+            children: [
+              Icon(icon, color: colors.blue, size: 24),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: colors.text,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
-          child: Icon(icon, size: 16, color: color),
         ),
-        const SizedBox(height: 5),
-        NumberText(
-          value == null ? '—' : formatPaise(value),
-          size: 14,
-          weight: FontWeight.w800,
-          alignment: Alignment.center,
-        ),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: context.deskColors.muted, fontSize: 11),
-        ),
-      ],
+      ),
     );
   }
 }

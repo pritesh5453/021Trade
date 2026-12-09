@@ -6,6 +6,38 @@ import '../features/market/domain/stock.dart';
 const pageGutter = EdgeInsets.symmetric(horizontal: 20);
 const contentWidth = 720.0;
 
+class DeskSelectionChip extends StatelessWidget {
+  const DeskSelectionChip({
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+    super.key,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.deskColors;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      showCheckmark: false,
+      backgroundColor: colors.surface,
+      selectedColor: colors.blue,
+      side: BorderSide(color: selected ? colors.blue : colors.outline),
+      labelStyle: TextStyle(
+        color: selected ? colors.onBlue : colors.text,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
+      onSelected: (_) => onSelected(),
+    );
+  }
+}
+
 class ContentWidth extends StatelessWidget {
   const ContentWidth({required this.child, super.key});
 
