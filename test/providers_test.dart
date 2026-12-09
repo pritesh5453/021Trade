@@ -1,0 +1,198 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:assignment/core/local_store.dart';
+import 'package:assignment/features/holdings/application/holdings_providers.dart';
+import 'package:assignment/features/market/application/market_providers.dart';
+import 'package:assignment/features/market/data/mock_market_feed.dart';
+import 'package:assignment/features/market/domain/stock.dart';
+import 'package:assignment/features/trading/application/trading_controller.dart';
+import 'package:assignment/features/trading/domain/trading_account.dart';
+import 'package:assignment/features/watchlists/application/watchlists_controller.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/memory_store.dart';
+
+void main() {
+  test('watchlists restore saved order, rename, and deletions', () async {
+    final store = MemoryStore();
+    final first = _container(store);
+    addTearDown(first.dispose);
+    await first.read(watchlistsProvider.future);
+    final controller = first.read(watchlistsProvider.notifier);
+    final id = await controller.create('Banks');
+    await controller.addStocks(id, [
+      Stock.sbin,
+      Stock.axisBank,
+      Stock.hdfcBank,
+    ]);
+    await controller.addStocks(id, [Stock.axisBank]);
+    await controller.reorder(id, 2, 0);
+    await controller.removeStock(id, Stock.sbin);
+    await controller.rename(id, 'Core banks');
+    await controller.delete(1);
+
+    final restarted = _container(store);
+    addTearDown(restarted.dispose);
+    final lists = await restarted.read(watchlistsProvider.future);
+    expect(lists.single.name, 'Core banks');
+    expect(lists.single.stocks, [Stock.hdfcBank, Stock.axisBank]);
+    await restarted.read(watchlistsProvider.notifier).delete(id);
+
+    final empty = _container(store);
+    addTearDown(empty.dispose);
+    expect(await empty.read(watchlistsProvider.future), isEmpty);
+  });
+
+  test('order commit is serialized and a failed save can be retried', () async {
+    final store = MemoryStore()..writeGate = Completer<void>();
+    final container = _container(store);
+    addTearDown(container.dispose);
+    final initial = await container.read(tradingProvider.future);
+    final controller = container.read(tradingProvider.notifier);
+    final ltp = container.read(marketProvider)[Stock.tcs]!.price;
+    Future<TradeOrder> buy() =>
+        controller.submit(stock: Stock.tcs, side: OrderSide.buy, quantity: 2);
+    final first = buy();
+    await expectLater(buy(), throwsA(isA<TradeFailure>()));
+    expect(container.read(tradingProvider).requireValue.cash, initial.cash);
+    store.writeGate!.complete();
+    final fill = await first;
+    expect(fill.price, ltp);
+    expect(fill.value, 2 * ltp);
+
+    store.failWrites = true;
+    await expectLater(buy(), throwsA(isA<TradeFailure>()));
+    expect(container.read(tradingProvider).requireValue.orders.length, 1);
+    store.failWrites = false;
+    await buy();
+
+    final restarted = _container(store);
+    addTearDown(restarted.dispose);
+    final restored = await restarted.read(tradingProvider.future);
+    expect(restored.orders.map((order) => order.id), [2, 1]);
+    expect(
+      restored.cash,
+      initial.cash -
+          restored.orders.fold<int>(0, (sum, order) => sum + order.value),
+    );
+    expect(restored.positions[Stock.tcs]!.quantity, 4);
+  });
+
+  testWidgets('100 ticks per second notify only their own quote listeners', (
+    tester,
+  ) async {
+    final container = _container(MemoryStore());
+    try {
+      final hits = {for (final stock in Stock.values) stock: 0};
+      for (final stock in Stock.values) {
+        container.listen(quoteProvider(stock), (previous, next) {
+          expectSync(next.stock, stock);
+          expectSync(next.previousPrice, previous!.price);
+          expectSync(next.price, isNot(previous.price));
+          hits[stock] = hits[stock]! + 1;
+        });
+      }
+      container.read(tickRateProvider.notifier).setRate(TickRate.extreme);
+      // Advancing in tick-sized steps also flushes Riverpod between ticks.
+      for (var tick = 0; tick < 100; tick++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(hits.values, everyElement(10));
+    } finally {
+      container.dispose();
+    }
+  });
+
+  testWidgets('normal mode waits two seconds between individual stocks', (
+    tester,
+  ) async {
+    final container = _container(MemoryStore());
+    try {
+      final initial = container.read(marketProvider);
+      await tester.pump(const Duration(milliseconds: 1999));
+      expect(container.read(marketProvider), same(initial));
+
+      await tester.pump(const Duration(milliseconds: 1));
+      final firstTick = container.read(marketProvider);
+      expect(firstTick[Stock.reliance]!.revision, 1);
+      expect(firstTick[Stock.tcs], same(initial[Stock.tcs]));
+
+      await tester.pump(const Duration(seconds: 2));
+      final secondTick = container.read(marketProvider);
+      expect(secondTick[Stock.reliance], same(firstTick[Stock.reliance]));
+      expect(secondTick[Stock.tcs]!.revision, 1);
+    } finally {
+      container.dispose();
+    }
+  });
+
+  testWidgets('P&L order crosses while totals match independent rows', (
+    tester,
+  ) async {
+    final store = MemoryStore();
+    final container = _container(store, feed: _CrossingFeed());
+    try {
+      await store.write(
+        TradingController.storageKey,
+        TradingAccount(
+          cash: 0,
+          positions: {
+            Stock.reliance: Position(
+              quantity: 1,
+              cost: Stock.reliance.openingPrice,
+            ),
+            Stock.tcs: Position(quantity: 1, cost: Stock.tcs.openingPrice - 10),
+          },
+          orders: [],
+        ).toJson(),
+      );
+      await container.read(tradingProvider.future);
+      final order = container.listen(
+        holdingOrderProvider(HoldingsSort.profit),
+        (_, _) {},
+      );
+      final totals = container.listen(portfolioTotalsProvider, (_, _) {});
+      expect(order.read().stocks, [Stock.tcs, Stock.reliance]);
+
+      await tester.pump(TickRate.normal.interval);
+      expect(order.read().stocks, [Stock.reliance, Stock.tcs]);
+      final rows = [
+        for (final stock in order.read().stocks)
+          container.read(holdingValueProvider(stock))!,
+      ];
+      expect(totals.read().value, rows[0].value + rows[1].value);
+      expect(
+        totals.read().value - totals.read().invested,
+        rows[0].profit + rows[1].profit,
+      );
+    } finally {
+      container.dispose();
+    }
+  });
+}
+
+ProviderContainer _container(MemoryStore store, {MockMarketFeed? feed}) =>
+    ProviderContainer(
+      retry: (_, _) => null,
+      overrides: [
+        localStoreProvider.overrideWithValue(store),
+        mockMarketFeedProvider.overrideWithValue(
+          feed ?? MockMarketFeed(random: Random(2)),
+        ),
+      ],
+    );
+
+class _CrossingFeed extends MockMarketFeed {
+  @override
+  Quote nextQuote(Map<Stock, Quote> quotes) {
+    final quote = quotes[Stock.reliance]!;
+    return Quote(
+      stock: quote.stock,
+      price: quote.price + 25,
+      previousPrice: quote.price,
+      revision: quote.revision + 1,
+    );
+  }
+}

@@ -1,0 +1,147 @@
+import 'package:assignment/app/marketline_app.dart';
+import 'package:assignment/core/local_store.dart';
+import 'package:assignment/core/money.dart';
+import 'package:assignment/features/holdings/application/holdings_providers.dart';
+import 'package:assignment/features/market/application/market_providers.dart';
+import 'package:assignment/features/market/domain/stock.dart';
+import 'package:assignment/features/trading/application/trading_controller.dart';
+import 'package:assignment/features/watchlists/application/watchlists_controller.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/memory_store.dart';
+
+void main() {
+  testWidgets('create a list, buy from a quote, sell from holdings', (
+    tester,
+  ) async {
+    final container = await _openDesk(tester);
+    await _goTo(tester, 1);
+    await tester.tap(find.byTooltip('New watchlist'));
+    await _transition(tester);
+    await tester.enterText(find.byType(TextField), 'Interview');
+    await tester.tap(find.text('Save'));
+    await _transition(tester);
+    expect(find.text('This watchlist is empty'), findsOneWidget);
+    await tester.tap(find.text('Add stocks'));
+    await _transition(tester);
+    await tester.tap(find.text('RELIANCE'));
+    await tester.pump();
+    await tester.tap(find.text('Add selected (1)'));
+    await _transition(tester);
+
+    await tester.tap(find.text('RELIANCE'));
+    await _transition(tester);
+    expect(find.text('Order ticket'), findsOneWidget);
+    expect(find.text('LIVE LTP'), findsOneWidget);
+    final quantity = find.byType(TextField);
+    final buyButton = find.text('Place Buy order');
+    await tester.enterText(quantity, '1.5');
+    await tester.tap(buyButton);
+    await _transition(tester);
+    expect(find.textContaining('Enter a whole quantity'), findsOneWidget);
+    await tester.enterText(quantity, '1000000');
+    await tester.tap(buyButton);
+    await _transition(tester);
+    expect(find.textContaining('Insufficient funds'), findsOneWidget);
+
+    await tester.enterText(quantity, '2');
+    await tester.pump();
+    final live = container.read(marketProvider)[Stock.reliance]!.price;
+    expect(find.text(formatPaise(live * 2)), findsOneWidget);
+    await tester.tap(buyButton);
+    await _transition(tester);
+    expect(find.text('Order filled'), findsOneWidget);
+    expect(find.text('Buy · RELIANCE · Market'), findsOneWidget);
+    final bought = container.read(tradingProvider).requireValue.orders.single;
+    expect(bought.price, live);
+    await tester.tap(find.text('Done'));
+    await _transition(tester);
+
+    await _goTo(tester, 2);
+    expect(find.text('2 shares'), findsOneWidget);
+    expect(find.text('TOTAL P&L'), findsOneWidget);
+    await tester.tap(find.byTooltip('Sort holdings'));
+    await _transition(tester);
+    await tester.tap(
+      find.widgetWithText(CheckedPopupMenuItem<HoldingsSort>, 'Symbol (A–Z)'),
+    );
+    await _transition(tester);
+    expect(find.text('Symbol'), findsOneWidget);
+    await tester.tap(find.text('RELIANCE'));
+    await _transition(tester);
+    await tester.tap(find.text('Sell'));
+    await tester.enterText(quantity, '3');
+    await tester.tap(find.text('Place Sell order'));
+    await _transition(tester);
+    expect(find.text('You can sell up to 2 shares.'), findsOneWidget);
+    await tester.enterText(quantity, '2');
+    await tester.tap(find.text('Place Sell order'));
+    await _transition(tester);
+    expect(find.text('Sell · RELIANCE · Market'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await _transition(tester);
+    expect(find.text('No holdings yet'), findsOneWidget);
+
+    await _goTo(tester, 3);
+    expect(find.text('Order history'), findsOneWidget);
+    expect(find.textContaining('Sell · 2 shares'), findsOneWidget);
+    expect(find.textContaining('Buy · 2 shares'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('drag swaps keyed rows and removal edits the same watchlist', (
+    tester,
+  ) async {
+    final container = await _openDesk(tester);
+    await _goTo(tester, 1);
+    final handle = find.byTooltip('Drag to reorder RELIANCE');
+    await tester.drag(handle, const Offset(0, 105));
+    await _transition(tester);
+    final reordered = container.read(watchlistsProvider).requireValue.single;
+    expect(reordered.stocks.first, Stock.tcs);
+    expect(reordered.stocks, containsAll(Stock.values.take(4)));
+
+    await tester.tap(find.byTooltip('Manage watchlist'));
+    await _transition(tester);
+    await tester.tap(find.text('Remove stocks'));
+    await _transition(tester);
+    await tester.tap(find.byTooltip('Remove INFY'));
+    await _transition(tester);
+    expect(find.text('INFY'), findsNothing);
+    final edited = container.read(watchlistsProvider).requireValue.single;
+    expect(edited.stocks, isNot(contains(Stock.infy)));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+Future<ProviderContainer> _openDesk(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(360, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [localStoreProvider.overrideWithValue(MemoryStore())],
+      child: const MarketlineApp(),
+    ),
+  );
+  await _transition(tester);
+  return ProviderScope.containerOf(tester.element(find.byType(MarketlineApp)));
+}
+
+Future<void> _goTo(WidgetTester tester, int index) async {
+  await tester.tap(find.byType(NavigationDestination).at(index));
+  await _transition(tester);
+}
+
+// Live tick animations are intentionally continuous.
+Future<void> _transition(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 650));
+  await tester.pump(const Duration(milliseconds: 650));
+  await tester.pump();
+}
