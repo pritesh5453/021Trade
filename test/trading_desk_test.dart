@@ -20,10 +20,11 @@ void main() {
   ) async {
     final store = MemoryStore();
     await _openDesk(tester, store: store);
-    ThemeData theme() => Theme.of(tester.element(find.byType(NavigationBar)));
+    ThemeData theme() => Theme.of(tester.element(find.byType(Scaffold).last));
 
     expect(theme().scaffoldBackgroundColor, const Color(0xFF0C111B));
-    await _goTo(tester, 4);
+    await tester.tap(find.byTooltip('Profile'));
+    await _transition(tester);
     await tester.tap(find.text('Light'));
     await _transition(tester);
     expect(theme().brightness, Brightness.light);
@@ -39,7 +40,8 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await _openDesk(tester, store: store);
     expect(theme().brightness, Brightness.light);
-    await _goTo(tester, 4);
+    await tester.tap(find.byTooltip('Profile'));
+    await _transition(tester);
     await tester.tap(find.text('Dark'));
     await _transition(tester);
     expect(theme().brightness, Brightness.dark);
@@ -54,6 +56,12 @@ void main() {
     tester,
   ) async {
     await _openDesk(tester);
+    expect(find.text('Market overview'), findsOneWidget);
+    final viewAll = find.widgetWithText(TextButton, 'View all 10 stocks');
+    await tester.ensureVisible(viewAll);
+    await tester.pump();
+    await tester.tap(viewAll);
+    await _transition(tester);
     await tester.tap(find.text('Losers'));
     await _transition(tester);
     expect(
@@ -131,6 +139,14 @@ void main() {
     await tester.tap(find.text('Done'));
     await _transition(tester);
 
+    await _goTo(tester, 0);
+    expect(find.text('Balance'), findsOneWidget);
+    expect(
+      find.text(formatPaise(container.read(tradingProvider).requireValue.cash)),
+      findsOneWidget,
+    );
+    expect(find.text(formatPaise(bought.value)), findsWidgets);
+
     await _goTo(tester, 2);
     expect(find.text('2 shares'), findsOneWidget);
     expect(find.text('TOTAL P&L'), findsOneWidget);
@@ -169,22 +185,33 @@ void main() {
   ) async {
     final container = await _openDesk(tester);
     await _goTo(tester, 1);
+    await tester.tap(find.byTooltip('Search watchlist'));
+    await _transition(tester);
+    await tester.enterText(find.byType(TextField), 'Axis');
+    await _transition(tester);
+    expect(
+      tester.widget<QuoteRow>(find.byType(QuoteRow)).stock,
+      Stock.axisBank,
+    );
+    expect(find.byTooltip('Drag to reorder AXISBANK'), findsNothing);
+    await tester.tap(find.byTooltip('Close search'));
+    await _transition(tester);
     final handle = find.byTooltip('Drag to reorder RELIANCE');
     await tester.drag(handle, const Offset(0, 105));
     await _transition(tester);
-    final reordered = container.read(watchlistsProvider).requireValue.single;
-    expect(reordered.stocks.first, Stock.tcs);
-    expect(reordered.stocks, containsAll(Stock.values.take(4)));
+    final reordered = container.read(watchlistsProvider).requireValue.first;
+    expect(reordered.stocks.first, Stock.hdfcBank);
+    expect(reordered.stocks, contains(Stock.reliance));
 
     await tester.tap(find.byTooltip('Manage watchlist'));
     await _transition(tester);
     await tester.tap(find.text('Remove stocks'));
     await _transition(tester);
-    await tester.tap(find.byTooltip('Remove INFY'));
+    await tester.tap(find.byTooltip('Remove SBIN'));
     await _transition(tester);
-    expect(find.text('INFY'), findsNothing);
-    final edited = container.read(watchlistsProvider).requireValue.single;
-    expect(edited.stocks, isNot(contains(Stock.infy)));
+    expect(find.text('SBIN'), findsNothing);
+    final edited = container.read(watchlistsProvider).requireValue.first;
+    expect(edited.stocks, isNot(contains(Stock.sbin)));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

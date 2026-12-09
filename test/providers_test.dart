@@ -19,7 +19,7 @@ void main() {
     final store = MemoryStore();
     final first = _container(store);
     addTearDown(first.dispose);
-    await first.read(watchlistsProvider.future);
+    final starterLists = await first.read(watchlistsProvider.future);
     final controller = first.read(watchlistsProvider.notifier);
     final id = await controller.create('Banks');
     await controller.addStocks(id, [
@@ -31,7 +31,9 @@ void main() {
     await controller.reorder(id, 2, 0);
     await controller.removeStock(id, Stock.sbin);
     await controller.rename(id, 'Core banks');
-    await controller.delete(1);
+    for (final list in starterLists) {
+      await controller.delete(list.id);
+    }
 
     final restarted = _container(store);
     addTearDown(restarted.dispose);

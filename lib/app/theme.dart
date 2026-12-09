@@ -115,7 +115,14 @@ ThemeData buildDeskTheme(Brightness brightness) {
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: colors.surface,
-      indicatorColor: colors.selected,
+      indicatorColor: colors.blue.withValues(alpha: .14),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          color: states.contains(WidgetState.selected)
+              ? colors.blue
+              : colors.muted,
+        ),
+      ),
       height: 68,
       elevation: 0,
       labelTextStyle: WidgetStateProperty.resolveWith(

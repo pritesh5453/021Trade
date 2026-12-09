@@ -4,13 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme.dart';
 import '../../../core/desk_widgets.dart';
 import '../../../core/money.dart';
+import '../../../core/trend_sparkline.dart';
 import '../application/market_providers.dart';
 import '../domain/stock.dart';
 
 class QuoteColumns extends StatelessWidget {
-  const QuoteColumns({this.trailingWidth = 0, super.key});
-
-  final double trailingWidth;
+  const QuoteColumns({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -20,8 +19,7 @@ class QuoteColumns extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text('STOCK', style: style)),
-          Text('MARKET PRICE (₹)', style: style),
-          SizedBox(width: trailingWidth),
+          Text('MARKET PRICE', style: style),
         ],
       ),
     );
@@ -32,13 +30,15 @@ class QuoteRow extends StatelessWidget {
   const QuoteRow({
     required this.stock,
     required this.onTap,
-    this.trailing,
+    this.leading,
+    this.showTrend = false,
     super.key,
   });
 
   final Stock stock;
   final VoidCallback onTap;
-  final Widget? trailing;
+  final Widget? leading;
+  final bool showTrend;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -53,8 +53,8 @@ class QuoteRow extends StatelessWidget {
               flex: 6,
               child: Row(
                 children: [
-                  StockMark(stock, size: 37),
-                  const SizedBox(width: 10),
+                  leading ?? StockMark(stock, size: 32),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -83,8 +83,20 @@ class QuoteRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
+            if (showTrend)
+              Consumer(
+                builder: (context, ref, _) {
+                  final quote = ref.watch(quoteProvider(stock));
+                  return TrendSparkline(
+                    values: quote.recentPrices,
+                    color: context.deskColors.forChange(quote.change),
+                    size: const Size(37, 22),
+                  );
+                },
+              ),
+            if (showTrend) const SizedBox(width: 8),
             Expanded(
-              flex: 5,
+              flex: 4,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 2,
@@ -97,7 +109,6 @@ class QuoteRow extends StatelessWidget {
                 ],
               ),
             ),
-            ?trailing,
           ],
         ),
       ),
@@ -160,7 +171,7 @@ class _PriceFlashState extends State<_PriceFlash>
   @override
   Widget build(BuildContext context) {
     final quote = widget.quote;
-    final value = formatPaise(quote.price, currency: false);
+    final value = formatPaise(quote.price);
     final colors = context.deskColors;
     final movement = quote.movedUp ? colors.gain : colors.loss;
     return AnimatedBuilder(

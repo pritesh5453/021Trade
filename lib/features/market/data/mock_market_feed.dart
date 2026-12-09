@@ -15,9 +15,20 @@ class MockMarketFeed {
         stock: stock,
         price: stock.openingPrice,
         previousPrice: stock.openingPrice,
-        recentPrices: List.unmodifiable([stock.openingPrice]),
+        recentPrices: _openingHistory(stock),
       ),
   };
+
+  List<int> _openingHistory(Stock stock) {
+    const steps = [0, -2, 1, -1, 2, 0, 3, 1, 4, 0];
+    final close = stock.previousClose;
+    final change = stock.openingPrice - close;
+    final volatility = max(1, stock.openingPrice ~/ 1600);
+    return List.unmodifiable([
+      for (var i = 0; i < steps.length; i++)
+        close + change * i ~/ (steps.length - 1) + steps[i] * volatility,
+    ]);
+  }
 
   Quote nextQuote(Map<Stock, Quote> quotes) {
     final stock = Stock.values[_nextStock];

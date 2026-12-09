@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/desk_widgets.dart';
+import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/holdings/presentation/holdings_screen.dart';
 import '../features/market/application/market_providers.dart';
 import '../features/market/presentation/market_screen.dart';
@@ -43,19 +44,46 @@ class _TradingDeskState extends ConsumerState<_TradingDesk> {
   var _tab = 0;
   int? _watchlistId;
 
+  void _browseMarket() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Marketline')),
+          body: const SafeArea(
+            top: false,
+            child: ContentWidth(child: MarketScreen()),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openProfile() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(),
+          body: const SafeArea(
+            top: false,
+            child: ContentWidth(child: ProfileScreen()),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // Start the feed at the desk level even when no quotes are on screen.
     ref.watch(marketProvider.select((_) => true));
     final screen = switch (_tab) {
-      0 => const MarketScreen(),
+      0 => DashboardScreen(onBrowseMarket: _browseMarket),
       1 => WatchlistsScreen(
         selectedId: _watchlistId,
         onSelect: (id) => setState(() => _watchlistId = id),
       ),
-      2 => HoldingsScreen(onBrowseMarket: () => setState(() => _tab = 0)),
-      3 => const OrdersScreen(),
-      _ => const ProfileScreen(),
+      2 => HoldingsScreen(onBrowseMarket: _browseMarket),
+      _ => const OrdersScreen(),
     };
     final colors = context.deskColors;
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -68,7 +96,7 @@ class _TradingDeskState extends ConsumerState<_TradingDesk> {
           child: ContentWidth(
             child: Column(
               children: [
-                const _DeskHeader(),
+                if (_tab != 1) _DeskHeader(onProfile: _openProfile),
                 Expanded(
                   child: PageStorage(bucket: _scrollPositions, child: screen),
                 ),
@@ -90,9 +118,9 @@ class _TradingDeskState extends ConsumerState<_TradingDesk> {
                 onDestinationSelected: (tab) => setState(() => _tab = tab),
                 destinations: const [
                   NavigationDestination(
-                    icon: Icon(Icons.candlestick_chart_outlined),
-                    selectedIcon: Icon(Icons.candlestick_chart_rounded),
-                    label: 'Market',
+                    icon: Icon(Icons.dashboard_outlined),
+                    selectedIcon: Icon(Icons.dashboard_rounded),
+                    label: 'Dashboard',
                   ),
                   NavigationDestination(
                     icon: Icon(Icons.bookmarks_outlined),
@@ -109,11 +137,6 @@ class _TradingDeskState extends ConsumerState<_TradingDesk> {
                     selectedIcon: Icon(Icons.receipt_long_rounded),
                     label: 'Orders',
                   ),
-                  NavigationDestination(
-                    icon: Icon(Icons.person_outline_rounded),
-                    selectedIcon: Icon(Icons.person_rounded),
-                    label: 'Profile',
-                  ),
                 ],
               ),
             ),
@@ -125,7 +148,9 @@ class _TradingDeskState extends ConsumerState<_TradingDesk> {
 }
 
 class _DeskHeader extends StatelessWidget {
-  const _DeskHeader();
+  const _DeskHeader({required this.onProfile});
+
+  final VoidCallback onProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -151,26 +176,32 @@ class _DeskHeader extends StatelessWidget {
               ),
               const SizedBox(width: 9),
               Expanded(
-                child: Text(
-                  'Marketline',
-                  style: Theme.of(context).textTheme.titleLarge,
-                  overflow: TextOverflow.ellipsis,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Marketline',
+                      style: Theme.of(context).textTheme.titleLarge,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      'Paper trading',
+                      style: TextStyle(color: colors.muted, fontSize: 11),
+                    ),
+                  ],
                 ),
               ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border.all(color: colors.outline),
-                  borderRadius: BorderRadius.circular(20),
-                  color: colors.surface,
+              IconButton(
+                tooltip: 'Profile',
+                onPressed: onProfile,
+                style: IconButton.styleFrom(
+                  backgroundColor: colors.blue.withValues(alpha: .12),
+                  foregroundColor: colors.blue,
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
+                icon: const ExcludeSemantics(
                   child: Text(
-                    'PAPER TRADING',
-                    style: Theme.of(context).textTheme.labelMedium,
+                    'P',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                   ),
                 ),
               ),

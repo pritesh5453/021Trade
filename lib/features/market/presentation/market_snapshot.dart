@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme.dart';
 import '../../../core/desk_widgets.dart';
 import '../../../core/money.dart';
+import '../../../core/trend_sparkline.dart';
 import '../../trading/presentation/trade_ticket.dart';
 import '../application/market_overview.dart';
 import '../application/market_providers.dart';
@@ -199,11 +198,10 @@ class _MoverCard extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    ExcludeSemantics(
-                      child: CustomPaint(
-                        size: const Size(42, 27),
-                        painter: _Sparkline(quote.recentPrices, accent),
-                      ),
+                    TrendSparkline(
+                      values: quote.recentPrices,
+                      color: accent,
+                      size: const Size(42, 27),
                     ),
                   ],
                 ),
@@ -274,55 +272,4 @@ class _SnapshotCard extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Sparkline extends CustomPainter {
-  const _Sparkline(this.prices, this.color);
-
-  final List<int> prices;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (prices.isEmpty) return;
-    final low = prices.reduce(math.min);
-    final high = prices.reduce(math.max);
-    final stroke = Paint()
-      ..color = color
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-
-    if (high == low) {
-      final center = size.height / 2;
-      canvas.drawLine(
-        Offset(1, center),
-        Offset(size.width - 1, center),
-        stroke,
-      );
-      return;
-    }
-
-    final line = Path();
-    for (var index = 0; index < prices.length; index++) {
-      final x = 1 + index * (size.width - 2) / (prices.length - 1);
-      final y = 2 + (high - prices[index]) * (size.height - 4) / (high - low);
-      if (index == 0) {
-        line.moveTo(x, y);
-      } else {
-        line.lineTo(x, y);
-      }
-    }
-    final area = Path.from(line)
-      ..lineTo(size.width - 1, size.height)
-      ..lineTo(1, size.height)
-      ..close();
-    canvas.drawPath(area, Paint()..color = color.withValues(alpha: .10));
-    canvas.drawPath(line, stroke);
-  }
-
-  @override
-  bool shouldRepaint(_Sparkline oldDelegate) =>
-      oldDelegate.prices != prices || oldDelegate.color != color;
 }

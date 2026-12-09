@@ -23,9 +23,21 @@ class WatchlistsController extends AsyncNotifier<List<Watchlist>> {
       return List.unmodifiable([
         Watchlist(
           id: 1,
-          name: 'Favorites',
-          stocks: [Stock.reliance, Stock.tcs, Stock.infy, Stock.hdfcBank],
+          name: 'My Watchlist',
+          stocks: [
+            Stock.reliance,
+            Stock.hdfcBank,
+            Stock.sbin,
+            Stock.itc,
+            Stock.axisBank,
+          ],
         ),
+        Watchlist(
+          id: 2,
+          name: 'Banking',
+          stocks: [Stock.hdfcBank, Stock.iciciBank, Stock.sbin, Stock.axisBank],
+        ),
+        Watchlist(id: 3, name: 'IT', stocks: [Stock.tcs, Stock.infy]),
       ]);
     }
     return List.unmodifiable(

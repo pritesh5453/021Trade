@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/desk_widgets.dart';
+import '../../market/domain/stock.dart';
 import '../../market/presentation/quote_row.dart';
 import '../../trading/presentation/trade_ticket.dart';
 import '../application/watchlists_controller.dart';
@@ -26,12 +27,23 @@ class WatchlistsScreen extends ConsumerStatefulWidget {
 }
 
 class _WatchlistsScreenState extends ConsumerState<WatchlistsScreen> {
+  final _search = TextEditingController();
   var _removing = false;
+  var _showSearch = false;
 
   WatchlistsController get _controller => ref.read(watchlistsProvider.notifier);
 
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   void _select(int id) {
-    setState(() => _removing = false);
+    setState(() {
+      _removing = false;
+      _search.clear();
+    });
     widget.onSelect(id);
   }
 
@@ -97,33 +109,40 @@ class _WatchlistsScreenState extends ConsumerState<WatchlistsScreen> {
     final selected =
         lists.where((list) => list.id == widget.selectedId).firstOrNull ??
         lists.firstOrNull;
+    final colors = context.deskColors;
+    final query = _search.text.trim().toLowerCase();
+    final stocks =
+        selected?.stocks
+            .where(
+              (stock) =>
+                  stock.symbol.toLowerCase().contains(query) ||
+                  stock.company.toLowerCase().contains(query),
+            )
+            .toList() ??
+        [];
+    final ready = !watchlists.isLoading && !watchlists.hasError;
 
     return CustomScrollView(
       key: const PageStorageKey('watchlists'),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         SliverPadding(
-          padding: pageGutter,
+          padding: pageGutter.add(const EdgeInsets.only(top: 17, bottom: 14)),
           sliver: SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                PageHeading(
-                  'Watchlists',
-                  'Your saved stock lists',
-                  action: IconButton.filledTonal(
-                    tooltip: 'New watchlist',
-                    onPressed: () => _nameList(),
-                    icon: const Icon(Icons.add_rounded),
-                  ),
-                ),
-                if (watchlists.isLoading)
-                  const Center(child: CircularProgressIndicator())
-                else if (watchlists.hasError)
+                _toolbar(selected),
+                if (watchlists.isLoading) ...[
+                  const SizedBox(height: 24),
+                  const Center(child: CircularProgressIndicator()),
+                ] else if (watchlists.hasError)
                   LoadError(
                     message: 'Your watchlists could not be restored.',
                     retry: () => ref.invalidate(watchlistsProvider),
                   )
-                else if (selected == null)
+                else if (selected == null) ...[
+                  const SizedBox(height: 15),
                   EmptyPanel(
                     icon: Icons.bookmark_add_outlined,
                     title: 'No watchlists yet',
@@ -132,146 +151,312 @@ class _WatchlistsScreenState extends ConsumerState<WatchlistsScreen> {
                       onPressed: () => _nameList(),
                       child: const Text('Create watchlist'),
                     ),
-                  )
-                else ...[
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        for (final list in lists)
-                          ChoiceChip(
-                            label: Text(list.name),
-                            selected: list.id == selected.id,
-                            onSelected: (_) => _select(list.id),
-                          ),
-                      ],
+                  ),
+                ] else ...[
+                  const SizedBox(height: 9),
+                  _watchlistTabs(lists, selected),
+                  if (_showSearch) ...[
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _search,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Search this watchlist',
+                        prefixIcon: Icon(Icons.search_rounded),
+                        isDense: true,
+                      ),
+                      onChanged: (_) => setState(() {}),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${selected.stocks.length} '
-                          '${selected.stocks.length == 1 ? 'stock' : 'stocks'}',
-                          style: TextStyle(color: context.deskColors.muted),
-                        ),
-                      ),
-                      if (_removing)
-                        TextButton(
-                          onPressed: () => setState(() => _removing = false),
-                          child: const Text('Done'),
-                        )
-                      else
-                        FilledButton.tonalIcon(
-                          onPressed: () => _addStocks(selected),
-                          icon: const Icon(Icons.add_rounded, size: 19),
-                          label: const Text('Add stocks'),
-                        ),
-                      PopupMenuButton<_ListAction>(
-                        tooltip: 'Manage watchlist',
-                        onSelected: (action) {
-                          switch (action) {
-                            case _ListAction.rename:
-                              _nameList(selected);
-                            case _ListAction.removeStocks:
-                              setState(() => _removing = true);
-                            case _ListAction.delete:
-                              _delete(selected);
-                          }
-                        },
-                        itemBuilder: (_) => [
-                          const PopupMenuItem(
-                            value: _ListAction.rename,
-                            child: Text('Rename'),
-                          ),
-                          PopupMenuItem(
-                            value: _ListAction.removeStocks,
-                            enabled: selected.stocks.isNotEmpty,
-                            child: const Text('Remove stocks'),
-                          ),
-                          const PopupMenuItem(
-                            value: _ListAction.delete,
-                            child: Text('Delete watchlist'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  if (selected.stocks.isEmpty)
-                    const EmptyPanel(
-                      icon: Icons.playlist_add_rounded,
-                      title: 'This watchlist is empty',
-                      message: 'Use Add stocks to build your list.',
-                    )
-                  else
-                    const QuoteColumns(trailingWidth: 34),
+                  ],
                 ],
               ],
             ),
           ),
         ),
-        if (selected != null && selected.stocks.isNotEmpty)
+        if (ready && selected != null) ...[
           SliverPadding(
-            padding: pageGutter.add(const EdgeInsets.only(bottom: 16)),
-            sliver: SliverReorderableList(
-              key: ValueKey(selected.id),
-              itemCount: selected.stocks.length,
-              itemBuilder: (context, index) {
-                final stock = selected.stocks[index];
-                return Column(
-                  key: ValueKey(stock),
-                  children: [
-                    QuoteRow(
-                      stock: stock,
-                      onTap: () => openTradeTicket(context, stock),
-                      trailing: SizedBox(
-                        width: 34,
-                        height: 38,
-                        child: _removing
-                            ? IconButton(
-                                tooltip: 'Remove ${stock.symbol}',
-                                padding: EdgeInsets.zero,
-                                onPressed: () => _edit(
-                                  () => _controller.removeStock(
-                                    selected.id,
-                                    stock,
-                                  ),
-                                ),
-                                icon: Icon(
-                                  Icons.remove_circle_outline,
-                                  color: context.deskColors.loss,
-                                  size: 19,
-                                ),
-                              )
-                            : ReorderableDragStartListener(
-                                index: index,
-                                child: Tooltip(
-                                  message: 'Drag to reorder ${stock.symbol}',
-                                  child: MouseRegion(
-                                    cursor: SystemMouseCursors.grab,
-                                    child: Icon(
-                                      Icons.drag_indicator_rounded,
-                                      color: context.deskColors.muted,
-                                      size: 20,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                      ),
-                    ),
-                    if (index < selected.stocks.length - 1) const Divider(),
-                  ],
-                );
-              },
-              onReorderItem: (oldIndex, newIndex) => _edit(
-                () => _controller.reorder(selected.id, oldIndex, newIndex),
+            padding: pageGutter,
+            sliver: _listCard(selected, stocks, filtered: query.isNotEmpty),
+          ),
+          SliverPadding(
+            padding: pageGutter.add(const EdgeInsets.only(top: 16, bottom: 20)),
+            sliver: SliverToBoxAdapter(
+              child: OutlinedButton.icon(
+                onPressed: () => _addStocks(selected),
+                icon: const Icon(Icons.add_rounded, size: 20),
+                label: const Text('Add stocks'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: colors.blue,
+                  side: BorderSide(color: colors.blue.withValues(alpha: .65)),
+                  minimumSize: const Size(0, 46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                ),
               ),
             ),
           ),
+        ],
       ],
+    );
+  }
+
+  Widget _toolbar(Watchlist? selected) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          'Watchlists',
+          style: Theme.of(context).textTheme.headlineLarge,
+        ),
+      ),
+      if (selected != null) ...[
+        IconButton(
+          tooltip: _showSearch ? 'Close search' : 'Search watchlist',
+          onPressed: () => setState(() {
+            _showSearch = !_showSearch;
+            if (!_showSearch) _search.clear();
+          }),
+          icon: Icon(_showSearch ? Icons.close_rounded : Icons.search_rounded),
+        ),
+        PopupMenuButton<_ListAction>(
+          tooltip: 'Manage watchlist',
+          onSelected: (action) {
+            switch (action) {
+              case _ListAction.rename:
+                _nameList(selected);
+              case _ListAction.removeStocks:
+                setState(() => _removing = true);
+              case _ListAction.delete:
+                _delete(selected);
+            }
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(
+              value: _ListAction.rename,
+              child: Text('Rename'),
+            ),
+            PopupMenuItem(
+              value: _ListAction.removeStocks,
+              enabled: selected.stocks.isNotEmpty,
+              child: const Text('Remove stocks'),
+            ),
+            const PopupMenuItem(
+              value: _ListAction.delete,
+              child: Text('Delete watchlist'),
+            ),
+          ],
+        ),
+      ],
+    ],
+  );
+
+  Widget _watchlistTabs(List<Watchlist> lists, Watchlist selected) {
+    final colors = context.deskColors;
+    return Row(
+      spacing: 10,
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 8,
+              children: [
+                for (final list in lists)
+                  ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(list.name),
+                    selected: list.id == selected.id,
+                    backgroundColor: colors.surface,
+                    selectedColor: colors.blue.withValues(alpha: .12),
+                    side: BorderSide(
+                      color: list.id == selected.id
+                          ? colors.blue
+                          : colors.outline,
+                    ),
+                    labelStyle: TextStyle(
+                      color: list.id == selected.id
+                          ? colors.blue
+                          : colors.muted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    onSelected: (_) => _select(list.id),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        IconButton.outlined(
+          tooltip: 'New watchlist',
+          onPressed: () => _nameList(),
+          icon: const Icon(Icons.add_rounded),
+        ),
+      ],
+    );
+  }
+
+  Widget _listCard(
+    Watchlist list,
+    List<Stock> stocks, {
+    required bool filtered,
+  }) {
+    final colors = context.deskColors;
+    return DecoratedSliver(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border.all(color: colors.outline),
+        borderRadius: BorderRadius.circular(17),
+      ),
+      sliver: SliverPadding(
+        padding: const EdgeInsets.all(1),
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(13, 9, 8, 9),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 3,
+                            children: [
+                              Text(
+                                list.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              Text(
+                                '${list.stocks.length} '
+                                '${list.stocks.length == 1 ? 'stock' : 'stocks'}',
+                                style: TextStyle(
+                                  color: colors.muted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_removing)
+                          TextButton(
+                            onPressed: () => setState(() => _removing = false),
+                            child: const Text('Done'),
+                          )
+                        else ...[
+                          IconButton(
+                            tooltip: 'Rename watchlist',
+                            onPressed: () => _nameList(list),
+                            icon: const Icon(Icons.edit_outlined, size: 19),
+                          ),
+                          IconButton(
+                            tooltip: 'Delete watchlist',
+                            onPressed: () => _delete(list),
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 20,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const Divider(),
+                ],
+              ),
+            ),
+            if (stocks.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    spacing: 8,
+                    children: [
+                      Icon(
+                        filtered
+                            ? Icons.search_off_rounded
+                            : Icons.playlist_add_rounded,
+                        color: colors.blue,
+                      ),
+                      Text(
+                        filtered
+                            ? 'No matching stocks'
+                            : 'This watchlist is empty',
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              SliverReorderableList(
+                key: ValueKey(list.id),
+                itemCount: stocks.length,
+                itemBuilder: (context, index) {
+                  final stock = stocks[index];
+                  final last = index == stocks.length - 1;
+                  final row = QuoteRow(
+                    stock: stock,
+                    onTap: () => openTradeTicket(context, stock),
+                    leading: _rowControl(list, stock, index, filtered),
+                  );
+                  return Column(
+                    key: ValueKey(stock),
+                    children: [
+                      if (last)
+                        ClipRRect(
+                          borderRadius: const BorderRadius.vertical(
+                            bottom: Radius.circular(16),
+                          ),
+                          child: row,
+                        )
+                      else ...[
+                        row,
+                        const Divider(),
+                      ],
+                    ],
+                  );
+                },
+                onReorderItem: (oldIndex, newIndex) => _edit(
+                  () => _controller.reorder(list.id, oldIndex, newIndex),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget? _rowControl(Watchlist list, Stock stock, int index, bool filtered) {
+    final colors = context.deskColors;
+    if (_removing) {
+      return IconButton(
+        tooltip: 'Remove ${stock.symbol}',
+        onPressed: () => _edit(() => _controller.removeStock(list.id, stock)),
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 28, height: 38),
+        icon: Icon(Icons.remove_circle_outline, color: colors.loss, size: 19),
+      );
+    }
+    if (filtered) return null;
+    return ReorderableDragStartListener(
+      index: index,
+      child: Tooltip(
+        message: 'Drag to reorder ${stock.symbol}',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.grab,
+          child: SizedBox(
+            width: 27,
+            height: 38,
+            child: Icon(
+              Icons.drag_indicator_rounded,
+              color: colors.muted,
+              size: 19,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
