@@ -147,7 +147,7 @@ class _PriceFlashState extends State<_PriceFlash>
     with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 360),
+    duration: const Duration(milliseconds: 150),
     value: 1,
   );
 

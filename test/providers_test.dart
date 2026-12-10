@@ -29,8 +29,58 @@ void main() {
       expect(changed.history.last.time, now);
       expect(changed.history.last.price, changed.price);
       expect(changed.recentPrices.last, changed.price);
+
+      now = now.add(const Duration(milliseconds: 200));
+      final sameBucket = feed.nextQuotes({
+        ...quotes,
+        Stock.reliance: changed,
+      })[Stock.reliance]!;
+      expect(sameBucket.history, hasLength(changed.history.length));
+      expect(sameBucket.history.last.price, sameBucket.price);
+      expect(changed.history.last.price, changed.price);
+      expect(
+        () => sameBucket.history[0] = sameBucket.history.last,
+        throwsUnsupportedError,
+      );
+
+      now = DateTime.utc(2026, 12, 9, 10, 0, 30);
+      final nextBucket = feed.nextQuotes({
+        ...quotes,
+        Stock.reliance: sameBucket,
+      })[Stock.reliance]!;
+      expect(nextBucket.history, hasLength(sameBucket.history.length + 1));
+      expect(
+        nextBucket.history[nextBucket.history.length - 2],
+        sameBucket.history.last,
+      );
+      expect(nextBucket.history.last.time, now);
     },
   );
+
+  test('full chart history rolls forward without growing', () {
+    final now = DateTime.utc(2026, 12, 9, 10);
+    final feed = MockMarketFeed(random: Random(5), now: () => now);
+    const stock = Stock.reliance;
+    const limit = 1 + Duration.secondsPerDay ~/ 30;
+    final history = [
+      for (var index = limit; index > 0; index--)
+        PricePoint(
+          now.subtract(Duration(seconds: index * 30)),
+          stock.openingPrice,
+        ),
+    ];
+    final quote = feed.nextQuote({
+      stock: Quote(
+        stock: stock,
+        price: stock.openingPrice,
+        previousPrice: stock.openingPrice,
+        history: history,
+      ),
+    });
+    expect(quote.history, hasLength(limit));
+    expect(quote.history.first, same(history[1]));
+    expect(quote.history.last.price, quote.price);
+  });
 
   test('watchlists restore saved order, rename, and deletions', () async {
     final store = MemoryStore();
@@ -124,11 +174,42 @@ void main() {
     }
   });
 
+  testWidgets('default stress mode updates all stocks together every 200 ms', (
+    tester,
+  ) async {
+    final container = _container(MemoryStore());
+    try {
+      expect(container.read(tickRateProvider), TickRate.fast);
+      var updates = 0;
+      container.listen(marketProvider, (_, _) => updates++);
+      var previous = container.read(marketProvider);
+      await tester.pump(const Duration(milliseconds: 199));
+      expect(updates, 0);
+
+      for (var tick = 1; tick <= 5; tick++) {
+        await tester.pump(Duration(milliseconds: tick == 1 ? 1 : 200));
+        expect(updates, tick);
+        final current = container.read(marketProvider);
+        for (final stock in Stock.values) {
+          final quote = container.read(quoteProvider(stock));
+          expect(quote, same(current[stock]));
+          expect(quote.revision, tick);
+          expect(quote.previousPrice, previous[stock]!.price);
+          expect(quote.price, isNot(quote.previousPrice));
+        }
+        previous = current;
+      }
+    } finally {
+      container.dispose();
+    }
+  });
+
   testWidgets('normal mode updates every stock together every 1.5 seconds', (
     tester,
   ) async {
     final container = _container(MemoryStore());
     try {
+      container.read(tickRateProvider.notifier).setRate(TickRate.normal);
       var updates = 0;
       container.listen(marketProvider, (_, _) => updates++);
       final initial = container.read(marketProvider);
@@ -190,7 +271,7 @@ void main() {
       final totals = container.listen(portfolioTotalsProvider, (_, _) {});
       expect(order.read().stocks, [Stock.tcs, Stock.reliance]);
 
-      await tester.pump(TickRate.normal.interval);
+      await tester.pump(TickRate.fast.interval);
       expect(order.read().stocks, [Stock.reliance, Stock.tcs]);
       final rows = [
         for (final stock in order.read().stocks)

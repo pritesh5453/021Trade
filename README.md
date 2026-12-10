@@ -10,7 +10,7 @@ On launch, the [splash screen](lib/utils/splash_screen.dart) displays `assets/im
 
 [`lib/screens/dashboard/`](lib/screens/dashboard/)
 
-- View simulated NIFTY 50 and SENSEX benchmarks alongside live stock prices. In Normal mode, every stock updates every 1.5 seconds across the app.
+- View simulated NIFTY 50 and SENSEX benchmarks alongside live stock prices. The default Stress mode updates all 10 stocks every 200 ms, for 50 price updates per second. Choose Normal in Feed Settings to update all stocks every 1.5 seconds.
 - Search the market by symbol or company name and filter for gainers or losers.
 - Open a stock to explore its interactive price chart and start a Buy or Sell order.
 - Check available cash and portfolio totals in the Wallet.
@@ -47,6 +47,42 @@ On launch, the [splash screen](lib/utils/splash_screen.dart) displays `assets/im
 - Open Profile from the avatar on the Dashboard to view account and wallet details.
 - Choose Light, Dark, or System default for the whole app.
 - Hide or show available cash across Profile, Wallet, and Buy tickets. Theme and balance visibility are saved on the device.
+
+## Market Feed & Performance Optimization
+
+The application uses a centralized simulated market-data feed shared across all trading screens.
+
+### Feed Configuration
+
+- **Stress Mode (Default)** updates all 10 stocks every 200 ms, generating 50 individual stock price updates per second.
+- **Normal Mode** updates all 10 stocks every 1.5 seconds.
+- Update frequency is configurable through Feed Settings.
+
+### Performance Optimizations
+
+- Batched market data updates.
+- Stock-specific Riverpod subscriptions.
+- Selective widget rebuilds.
+- Efficient reuse of historical chart data points.
+- Optimized nearest-point lookup during chart interactions.
+- Isolated chart repaint boundaries.
+- Lightweight 150 ms price flash animations.
+- Integer-based monetary calculations to avoid floating-point precision errors.
+
+### Testing & Verification
+
+- Flutter static analysis found no issues.
+- All 19 automated tests passed.
+- Holdings scrolling was tested with all 10 stocks.
+- Market scrolling and interactive 1D chart dragging were tested on an Android emulator using a profile build.
+- No crashes were observed during emulator testing.
+
+### Run Analysis & Tests
+
+```sh
+flutter analyze
+flutter test
+```
 
 ## Run the app
 

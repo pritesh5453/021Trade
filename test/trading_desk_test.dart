@@ -210,6 +210,80 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('market and ten holdings stay usable while stress ticks arrive', (
+    tester,
+  ) async {
+    final store = MemoryStore();
+    await store.write(
+      TradingController.storageKey,
+      TradingAccount(
+        cash: 0,
+        positions: {
+          for (final stock in Stock.values)
+            stock: Position(quantity: 1, cost: stock.openingPrice),
+        },
+        orders: [],
+      ).toJson(),
+    );
+    final container = await _openDesk(tester, store: store);
+    expect(container.read(tickRateProvider), TickRate.fast);
+
+    final viewAll = find.widgetWithText(TextButton, 'View all');
+    await tester.scrollUntilVisible(viewAll, 160);
+    await tester.tap(viewAll);
+    await _transition(tester);
+    final market = find.byKey(const PageStorageKey('market'));
+    final verticalScroll = find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    );
+    final lastQuote = find.byWidgetPredicate(
+      (widget) => widget is QuoteRow && widget.stock == Stock.axisBank,
+    );
+    final marketScroller = find.descendant(
+      of: market,
+      matching: verticalScroll,
+    );
+    await tester.scrollUntilVisible(
+      lastQuote,
+      140,
+      scrollable: marketScroller,
+      duration: const Duration(milliseconds: 200),
+    );
+    await tester.pump();
+    expect(lastQuote, findsOneWidget);
+    expect(
+      tester.state<ScrollableState>(marketScroller).position.pixels,
+      greaterThan(0),
+    );
+    Navigator.of(tester.element(market)).pop();
+    await _transition(tester);
+
+    await _goTo(tester, 2);
+    final holdings = find.byKey(const PageStorageKey('holdings'));
+    final holdingsScroller = find.descendant(
+      of: holdings,
+      matching: verticalScroll,
+    );
+    final before = container.read(marketProvider)[Stock.reliance]!.revision;
+    for (var tick = 0; tick < 5; tick++) {
+      await tester.drag(holdingsScroller, const Offset(0, -120));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    final scrollable = tester.state<ScrollableState>(holdingsScroller);
+    expect(scrollable.position.pixels, greaterThan(0));
+    expect(
+      container.read(marketProvider)[Stock.reliance]!.revision,
+      before + 5,
+    );
+    expect(
+      container.read(tradingProvider).requireValue.positions,
+      hasLength(10),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('create a list, buy from a quote, sell from holdings', (
     tester,
   ) async {

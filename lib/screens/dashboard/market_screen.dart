@@ -574,14 +574,14 @@ class _StockDetailScreenState extends ConsumerState<StockDetailScreen> {
     final history = quote.history;
     final end = history.lastOrNull?.time ?? DateTime.now();
     final cutoff = end.subtract(_range.duration);
-    final points = history
-        .skipWhile((point) => point.time.isBefore(cutoff))
-        .toList();
-    final rangePrices = points.isEmpty
-        ? [quote.price]
-        : points.map((point) => point.price);
-    final low = rangePrices.reduce(math.min);
-    final high = rangePrices.reduce(math.max);
+    final start = _firstPointAtOrAfter(history, cutoff.millisecondsSinceEpoch);
+    final points = history.sublist(start);
+    var low = quote.price;
+    var high = quote.price;
+    for (final point in points) {
+      low = math.min(low, point.price);
+      high = math.max(high, point.price);
+    }
     final changeColor = colors.forChange(quote.change);
     return Scaffold(
       appBar: AppBar(title: Text(stock.symbol)),
@@ -744,6 +744,20 @@ class _QuoteMetric extends StatelessWidget {
 
 // Interactive price chart
 
+int _firstPointAtOrAfter(List<PricePoint> points, int time) {
+  var start = 0;
+  var end = points.length;
+  while (start < end) {
+    final middle = (start + end) ~/ 2;
+    if (points[middle].time.millisecondsSinceEpoch < time) {
+      start = middle + 1;
+    } else {
+      end = middle;
+    }
+  }
+  return start;
+}
+
 class StockPriceChart extends StatefulWidget {
   const StockPriceChart({required this.points, required this.color, super.key});
 
@@ -764,14 +778,14 @@ class _StockPriceChartState extends State<StockPriceChart> {
     final duration = points.last.time.millisecondsSinceEpoch - from;
     final fraction = (dx / math.max(1, width - _axisWidth)).clamp(0, 1);
     final target = from + (duration * fraction).round();
-    var index = 0;
-    var closest = (points.first.time.millisecondsSinceEpoch - target).abs();
-    for (var i = 1; i < points.length; i++) {
-      final distance = (points[i].time.millisecondsSinceEpoch - target).abs();
-      if (distance < closest) {
-        closest = distance;
-        index = i;
-      }
+    var index = math.min(
+      _firstPointAtOrAfter(points, target),
+      points.length - 1,
+    );
+    if (index > 0) {
+      final earlier = points[index - 1].time.millisecondsSinceEpoch;
+      final later = points[index].time.millisecondsSinceEpoch;
+      if (target - earlier <= later - target) index--;
     }
     if (_selected != index) setState(() => _selected = index);
   }
@@ -832,13 +846,15 @@ class _StockPriceChartState extends State<StockPriceChart> {
               child: SizedBox(
                 height: 197,
                 width: double.infinity,
-                child: CustomPaint(
-                  painter: _ChartPainter(
-                    points: points,
-                    color: widget.color,
-                    colors: colors,
-                    selected: selected,
-                    axisWidth: _axisWidth,
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _ChartPainter(
+                      points: points,
+                      color: widget.color,
+                      colors: colors,
+                      selected: selected,
+                      axisWidth: _axisWidth,
+                    ),
                   ),
                 ),
               ),

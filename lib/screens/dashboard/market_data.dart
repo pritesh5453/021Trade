@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,6 +68,30 @@ class Quote {
   bool get movedUp => price > previousPrice;
 }
 
+// Snapshots in the same bucket share their completed points.
+class _ChartHistory extends ListBase<PricePoint> {
+  _ChartHistory(this.completed, this.latest);
+
+  final List<PricePoint> completed;
+  final PricePoint latest;
+
+  @override
+  int get length => completed.length + 1;
+
+  @override
+  set length(int value) => throw UnsupportedError('Chart history is immutable');
+
+  @override
+  PricePoint operator [](int index) {
+    RangeError.checkValidIndex(index, this);
+    return index == completed.length ? latest : completed[index];
+  }
+
+  @override
+  void operator []=(int index, PricePoint value) =>
+      throw UnsupportedError('Chart history is immutable');
+}
+
 // Simulated quote feed
 
 class MockMarketFeed {
@@ -127,11 +152,16 @@ class MockMarketFeed {
     int bucket(DateTime time) =>
         time.millisecondsSinceEpoch ~/ _bucketMilliseconds;
     final replaceLast = last != null && bucket(last.time) == bucket(now);
-    final kept = replaceLast ? history.take(history.length - 1) : history;
-    return List.unmodifiable([
-      ...kept.skip(math.max(0, kept.length - _chartLimit + 1)),
-      PricePoint(now, price),
-    ]);
+    final point = PricePoint(now, price);
+    if (replaceLast && history is _ChartHistory) {
+      return _ChartHistory(history.completed, point);
+    }
+    final count = replaceLast ? history.length - 1 : history.length;
+    final start = math.max(0, count - _chartLimit + 1);
+    final completed = List<PricePoint>.unmodifiable(
+      history.getRange(start, count),
+    );
+    return _ChartHistory(completed, point);
   }
 
   Quote nextQuote(Map<Stock, Quote> quotes) {
@@ -177,7 +207,7 @@ class MockMarketFeed {
 
 enum TickRate {
   normal('Normal', Duration(milliseconds: 1500)),
-  fast('Stress', Duration(milliseconds: 20)),
+  fast('Stress', Duration(milliseconds: 200)),
   extreme('High stress', Duration(milliseconds: 10));
 
   const TickRate(this.label, this.interval);
@@ -185,17 +215,19 @@ enum TickRate {
   final String label;
   final Duration interval;
 
+  bool get _updatesAllStocks => this != extreme;
+
   int get _ticksPerSecond =>
       Duration.microsecondsPerSecond ~/ interval.inMicroseconds;
 
   double get _intervalSeconds =>
       interval.inMilliseconds / Duration.millisecondsPerSecond;
 
-  String get status => this == normal
+  String get status => _updatesAllStocks
       ? 'All stocks / ${_intervalSeconds}s'
       : '$_ticksPerSecond ticks/s';
 
-  String get description => this == normal
+  String get description => _updatesAllStocks
       ? 'All stocks update every $_intervalSeconds seconds'
       : '${_ticksPerSecond ~/ Stock.values.length}/sec per stock · '
             '$_ticksPerSecond/sec total';
@@ -207,7 +239,7 @@ final tickRateProvider = NotifierProvider<TickRateController, TickRate>(
 
 class TickRateController extends Notifier<TickRate> {
   @override
-  TickRate build() => TickRate.normal;
+  TickRate build() => TickRate.fast;
 
   void setRate(TickRate rate) => state = rate;
 }
@@ -233,11 +265,11 @@ class MarketController extends Notifier<Map<Stock, Quote>> {
     void start(TickRate rate) {
       _timer?.cancel();
       _timer = Timer.periodic(rate.interval, (_) {
-        if (rate == TickRate.normal) {
+        if (rate._updatesAllStocks) {
           state = Map.unmodifiable(feed.nextQuotes(state));
           return;
         }
-        // Stress modes stagger single-symbol updates.
+        // High stress staggers single-symbol updates.
         final quote = feed.nextQuote(state);
         state = Map.unmodifiable({...state, quote.stock: quote});
       });
