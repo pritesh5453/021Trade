@@ -1,14 +1,11 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:assignment/core/local_store.dart';
-import 'package:assignment/features/holdings/application/holdings_providers.dart';
-import 'package:assignment/features/market/application/market_providers.dart';
-import 'package:assignment/features/market/data/mock_market_feed.dart';
-import 'package:assignment/features/market/domain/stock.dart';
-import 'package:assignment/features/trading/application/trading_controller.dart';
-import 'package:assignment/features/trading/domain/trading_account.dart';
-import 'package:assignment/features/watchlists/application/watchlists_controller.dart';
+import 'package:assignment/core/app_preference.dart';
+import 'package:assignment/screens/dashboard/market_data.dart';
+import 'package:assignment/screens/holdings/holdings_providers.dart';
+import 'package:assignment/screens/orders/trading_account.dart';
+import 'package:assignment/screens/watchlist/watchlists_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -127,24 +124,39 @@ void main() {
     }
   });
 
-  testWidgets('normal mode waits two seconds between individual stocks', (
+  testWidgets('normal mode updates every stock together every 1.5 seconds', (
     tester,
   ) async {
     final container = _container(MemoryStore());
     try {
+      var updates = 0;
+      container.listen(marketProvider, (_, _) => updates++);
       final initial = container.read(marketProvider);
-      await tester.pump(const Duration(milliseconds: 1999));
+      await tester.pump(const Duration(milliseconds: 1499));
       expect(container.read(marketProvider), same(initial));
+      expect(updates, 0);
 
       await tester.pump(const Duration(milliseconds: 1));
       final firstTick = container.read(marketProvider);
-      expect(firstTick[Stock.reliance]!.revision, 1);
-      expect(firstTick[Stock.tcs], same(initial[Stock.tcs]));
+      expect(updates, 1);
+      expect(
+        firstTick.values.map((quote) => quote.history.last.time).toSet(),
+        hasLength(1),
+      );
 
-      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 1500));
       final secondTick = container.read(marketProvider);
-      expect(secondTick[Stock.reliance], same(firstTick[Stock.reliance]));
-      expect(secondTick[Stock.tcs]!.revision, 1);
+      expect(updates, 2);
+      for (final stock in Stock.values) {
+        final first = firstTick[stock]!;
+        final second = secondTick[stock]!;
+        expect(first.revision, 1);
+        expect(first.price, isNot(initial[stock]!.price));
+        expect(second.revision, 2);
+        expect(second.previousPrice, first.price);
+        expect(second.price, isNot(first.price));
+        expect(container.read(quoteProvider(stock)), same(second));
+      }
     } finally {
       container.dispose();
     }
@@ -208,13 +220,16 @@ ProviderContainer _container(MemoryStore store, {MockMarketFeed? feed}) =>
 
 class _CrossingFeed extends MockMarketFeed {
   @override
-  Quote nextQuote(Map<Stock, Quote> quotes) {
+  Map<Stock, Quote> nextQuotes(Map<Stock, Quote> quotes) {
     final quote = quotes[Stock.reliance]!;
-    return Quote(
-      stock: quote.stock,
-      price: quote.price + 25,
-      previousPrice: quote.price,
-      revision: quote.revision + 1,
-    );
+    return {
+      ...quotes,
+      Stock.reliance: Quote(
+        stock: quote.stock,
+        price: quote.price + 25,
+        previousPrice: quote.price,
+        revision: quote.revision + 1,
+      ),
+    };
   }
 }

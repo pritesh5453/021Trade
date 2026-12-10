@@ -163,6 +163,18 @@ ThemeData buildDeskTheme(Brightness brightness) {
     ),
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: colors.surface),
     dialogTheme: DialogThemeData(backgroundColor: colors.surface),
+    popupMenuTheme: PopupMenuThemeData(
+      color: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: colors.outline),
+      ),
+      shadowColor: Colors.black.withValues(alpha: dark ? .50 : .20),
+      elevation: 8,
+      menuPadding: const EdgeInsets.symmetric(vertical: 6),
+      position: PopupMenuPosition.under,
+    ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: colors.elevated,
       contentTextStyle: TextStyle(color: colors.text),

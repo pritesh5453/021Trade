@@ -1,6 +1,6 @@
 import 'package:assignment/core/money.dart';
-import 'package:assignment/features/market/domain/stock.dart';
-import 'package:assignment/features/trading/domain/trading_account.dart';
+import 'package:assignment/screens/dashboard/market_data.dart';
+import 'package:assignment/screens/orders/trading_account.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

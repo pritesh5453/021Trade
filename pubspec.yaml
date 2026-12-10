@@ -1,5 +1,5 @@
 name: assignment
-description: "Marketline, a simulated Indian equities trading desk."
+description: "021Trade, a simulated Indian equities trading desk."
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -19,3 +19,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/app_logo.png

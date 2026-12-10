@@ -1,14 +1,15 @@
-import 'package:assignment/app/marketline_app.dart';
-import 'package:assignment/core/local_store.dart';
+import 'dart:async';
+
+import 'package:assignment/core/app_preference.dart';
 import 'package:assignment/core/money.dart';
-import 'package:assignment/features/holdings/application/holdings_providers.dart';
-import 'package:assignment/features/market/application/market_providers.dart';
-import 'package:assignment/features/market/domain/stock.dart';
-import 'package:assignment/features/market/presentation/quote_row.dart';
-import 'package:assignment/features/market/presentation/stock_price_chart.dart';
-import 'package:assignment/features/profile/application/appearance_controller.dart';
-import 'package:assignment/features/trading/application/trading_controller.dart';
-import 'package:assignment/features/watchlists/application/watchlists_controller.dart';
+import 'package:assignment/main.dart' show MarketlineApp;
+import 'package:assignment/screens/dashboard/market_data.dart';
+import 'package:assignment/screens/dashboard/market_screen.dart';
+import 'package:assignment/screens/holdings/holdings_providers.dart';
+import 'package:assignment/screens/orders/trading_account.dart';
+import 'package:assignment/screens/profile/app_preferences.dart';
+import 'package:assignment/screens/watchlist/watchlists_controller.dart';
+import 'package:assignment/utils/stock_details.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,26 +17,59 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/memory_store.dart';
 
 void main() {
+  testWidgets('startup displays the supplied logo until account restore', (
+    tester,
+  ) async {
+    final store = _StartupStore();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [localStoreProvider.overrideWithValue(store)],
+        child: const MarketlineApp(),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 3));
+
+    final logo = tester.widget<Image>(find.byType(Image));
+    final asset = (logo.image as ResizeImage).imageProvider as AssetImage;
+    expect(asset.assetName, 'assets/images/app_logo.png');
+    expect(find.text('Loading workspace'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+
+    store.ready.complete();
+    await _finishStartup(tester);
+    expect(find.text('Loading workspace'), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('the profile switches palettes and restores the saved choice', (
     tester,
   ) async {
     final store = MemoryStore();
     await _openDesk(tester, store: store);
     ThemeData theme() => Theme.of(tester.element(find.byType(Scaffold).last));
+    Future<void> chooseTheme(String label) async {
+      final option = find.text(label);
+      await tester.scrollUntilVisible(option, 150);
+      await tester.pump();
+      await tester.tap(option);
+      await _transition(tester);
+    }
 
     expect(theme().scaffoldBackgroundColor, const Color(0xFF0C111B));
     await tester.tap(find.byTooltip('Profile'));
     await _transition(tester);
-    await tester.tap(find.text('Light'));
-    await _transition(tester);
+    await chooseTheme('Light');
     expect(theme().brightness, Brightness.light);
     expect(theme().scaffoldBackgroundColor, const Color(0xFFF8FAFC));
     expect(theme().colorScheme.surface, Colors.white);
     expect(theme().colorScheme.primary, const Color(0xFF16A34A));
     expect(theme().colorScheme.error, const Color(0xFFDC2626));
     expect(theme().colorScheme.onSurfaceVariant, const Color(0xFF64748B));
-    expect(await store.read(AppearanceController.storageKey), {
+    expect(await store.read(AppPreferencesController.storageKey), {
       'theme': 'light',
+      'hideBalance': false,
     });
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -43,12 +77,87 @@ void main() {
     expect(theme().brightness, Brightness.light);
     await tester.tap(find.byTooltip('Profile'));
     await _transition(tester);
-    await tester.tap(find.text('Dark'));
+    await chooseTheme('Dark');
+    expect(theme().brightness, Brightness.dark);
+    expect(await store.read(AppPreferencesController.storageKey), {
+      'theme': 'dark',
+      'hideBalance': false,
+    });
+
+    final dispatcher = tester.binding.platformDispatcher;
+    addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+    dispatcher.platformBrightnessTestValue = Brightness.light;
+    await chooseTheme('System default');
+    expect(theme().brightness, Brightness.light);
+    expect(await store.read(AppPreferencesController.storageKey), {
+      'theme': 'system',
+      'hideBalance': false,
+    });
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _openDesk(tester, store: store);
+    expect(theme().brightness, Brightness.light);
+    dispatcher.platformBrightnessTestValue = Brightness.dark;
     await _transition(tester);
     expect(theme().brightness, Brightness.dark);
-    expect(await store.read(AppearanceController.storageKey), {
-      'theme': 'dark',
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('profile balance preference covers wallet and buy ticket', (
+    tester,
+  ) async {
+    final store = MemoryStore();
+    await store.write(AppPreferencesController.storageKey, {'theme': 'light'});
+    final container = await _openDesk(tester, store: store);
+    final cash = container.read(tradingProvider).requireValue.cash;
+    final balance = find.text(formatPaise(cash));
+    final hidden = find.text('Hidden');
+    final hide = find.byTooltip('Hide balance across the app');
+    final show = find.byTooltip('Show balance across the app');
+
+    await tester.tap(find.byTooltip('Profile'));
+    await _transition(tester);
+    expect(balance, findsOneWidget);
+    await tester.tap(hide);
+    await _transition(tester);
+    expect(hidden, findsOneWidget);
+    expect(balance, findsNothing);
+    expect(await store.read(AppPreferencesController.storageKey), {
+      'theme': 'light',
+      'hideBalance': true,
     });
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _openDesk(tester, store: store);
+    final wallet = find.text('Wallet');
+    await tester.scrollUntilVisible(wallet, 150);
+    await tester.tap(wallet);
+    await _transition(tester);
+    expect(hidden, findsOneWidget);
+    expect(balance, findsNothing);
+    await tester.tapAt(const Offset(10, 70));
+    await _transition(tester);
+
+    await _goTo(tester, 1);
+    await tester.tap(find.text('RELIANCE'));
+    await _transition(tester);
+    expect(hidden, findsOneWidget);
+    expect(balance, findsNothing);
+    await tester.enterText(find.byType(TextField), '1000000');
+    await tester.tap(find.text('Place Buy order'));
+    await _transition(tester);
+    expect(find.text('Insufficient funds.'), findsOneWidget);
+    expect(find.textContaining(formatPaise(cash)), findsNothing);
+
+    await tester.pageBack();
+    await _transition(tester);
+    await _goTo(tester, 0);
+    await tester.tap(find.byTooltip('Profile'));
+    await _transition(tester);
+    await tester.tap(show);
+    await _transition(tester);
+    expect(balance, findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -57,9 +166,8 @@ void main() {
     tester,
   ) async {
     await _openDesk(tester);
-    expect(find.text('Market overview'), findsOneWidget);
-    final viewAll = find.widgetWithText(TextButton, 'All stocks');
-    await tester.ensureVisible(viewAll);
+    final viewAll = find.widgetWithText(TextButton, 'View all');
+    await tester.scrollUntilVisible(viewAll, 160);
     await tester.pump();
     await tester.tap(viewAll);
     await _transition(tester);
@@ -115,8 +223,13 @@ void main() {
     expect(find.text('This watchlist is empty'), findsOneWidget);
     await tester.tap(find.text('Add stocks'));
     await _transition(tester);
+    await tester.enterText(find.byType(TextField), 'Reliance');
+    await _transition(tester);
     await tester.tap(find.text('RELIANCE'));
     await tester.pump();
+    await tester.enterText(find.byType(TextField), 'Axis');
+    await _transition(tester);
+    expect(find.text('AXISBANK'), findsOneWidget);
     await tester.tap(find.text('Add selected (1)'));
     await _transition(tester);
 
@@ -125,6 +238,9 @@ void main() {
     expect(find.text('Order ticket'), findsOneWidget);
     expect(find.text('LIVE LTP'), findsOneWidget);
     final quantity = find.byType(TextField);
+    await tester.tap(find.byTooltip('Increase quantity'));
+    await tester.pump();
+    expect(tester.widget<TextField>(quantity).controller!.text, '2');
     final buyButton = find.text('Place Buy order');
     await tester.enterText(quantity, '1.5');
     await tester.tap(buyButton);
@@ -149,7 +265,10 @@ void main() {
     await _transition(tester);
 
     await _goTo(tester, 0);
-    await tester.tap(find.text('Wallet'));
+    final wallet = find.text('Wallet');
+    await tester.scrollUntilVisible(wallet, 120);
+    await tester.pump();
+    await tester.tap(wallet);
     await _transition(tester);
     expect(find.text('Available cash'), findsOneWidget);
     expect(
@@ -169,7 +288,7 @@ void main() {
     await tester.tap(find.byTooltip('Sort holdings'));
     await _transition(tester);
     await tester.tap(
-      find.widgetWithText(CheckedPopupMenuItem<HoldingsSort>, 'Symbol (A–Z)'),
+      find.widgetWithText(PopupMenuItem<HoldingsSort>, 'Symbol (A–Z)'),
     );
     await _transition(tester);
     expect(find.text('Sort: Symbol'), findsOneWidget);
@@ -197,6 +316,22 @@ void main() {
     expect(find.text('EXECUTED'), findsNWidgets(2));
     expect(find.textContaining('Sell · 2 shares'), findsOneWidget);
     expect(find.textContaining('Buy · 2 shares'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Search orders'));
+    await _transition(tester);
+    await tester.enterText(find.byType(TextField), 'buy reliance');
+    await _transition(tester);
+    expect(find.textContaining('Buy · 2 shares'), findsOneWidget);
+    expect(find.textContaining('Sell · 2 shares'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '#${bought.id}');
+    await _transition(tester);
+    expect(find.text('EXECUTED'), findsOneWidget);
+    await tester.tap(find.text('RELIANCE'));
+    await _transition(tester);
+    expect(find.text('Order receipt'), findsOneWidget);
+    expect(find.text('#${bought.id}'), findsOneWidget);
+
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -238,6 +373,16 @@ void main() {
   });
 }
 
+class _StartupStore extends MemoryStore {
+  final ready = Completer<void>();
+
+  @override
+  Future<Map<String, dynamic>?> read(String key) async {
+    if (key == TradingController.storageKey) await ready.future;
+    return super.read(key);
+  }
+}
+
 Future<ProviderContainer> _openDesk(
   WidgetTester tester, {
   MemoryStore? store,
@@ -252,8 +397,22 @@ Future<ProviderContainer> _openDesk(
       child: const MarketlineApp(),
     ),
   );
-  await _transition(tester);
+  await _finishStartup(tester);
   return ProviderScope.containerOf(tester.element(find.byType(MarketlineApp)));
+}
+
+Future<void> _finishStartup(WidgetTester tester) async {
+  final navigation = find.byType(NavigationBar);
+  const step = Duration(milliseconds: 250);
+  for (
+    var attempt = 0;
+    attempt < 20 && navigation.evaluate().isEmpty;
+    attempt++
+  ) {
+    await tester.pump(step);
+  }
+  expect(navigation, findsOneWidget);
+  await tester.pump(step);
 }
 
 Future<void> _goTo(WidgetTester tester, int index) async {

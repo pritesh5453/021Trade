@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:assignment/core/local_store.dart';
+import 'package:assignment/core/app_preference.dart';
 
 class MemoryStore implements LocalStore {
   final _data = <String, String>{};

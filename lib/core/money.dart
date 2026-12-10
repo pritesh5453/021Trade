@@ -15,6 +15,11 @@ String formatPaise(int paise, {bool signed = false, bool currency = true}) {
   return '$sign${currency ? '₹' : ''}$buffer.$fraction';
 }
 
+String formatCashBalance(int? cash, {required bool hidden}) {
+  if (hidden) return 'Hidden';
+  return cash == null ? '—' : formatPaise(cash);
+}
+
 int roundRatio(int numerator, int denominator) {
   assert(denominator > 0);
   final rounded = (numerator.abs() + denominator ~/ 2) ~/ denominator;
